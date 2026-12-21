@@ -1,0 +1,29 @@
+# Self-hosted n8n for LendLoop. Start it with:  docker compose up -d
+# Reads LENDLOOP_SHARED_SECRET, CONVEX_SITE_URL and N8N_ENCRYPTION_KEY from .env
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest # pin an exact version in production
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678" # reachable from this machine only
+    environment:
+      # Secrets and endpoints the workflows read through $env
+      - LENDLOOP_SHARED_SECRET=${LENDLOOP_SHARED_SECRET:?set LENDLOOP_SHARED_SECRET in .env}
+      - CONVEX_SITE_URL=${CONVEX_SITE_URL:-http://host.docker.internal:3211}
+      # Encrypts any credentials you add in the n8n UI
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}
+      # Flags the Code nodes need: the crypto module and access to $env
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - GENERIC_TIMEZONE=Europe/London
+      - TZ=Europe/London
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # lets n8n reach Convex running on the host
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+
+volumes:
+  n8n_data:
