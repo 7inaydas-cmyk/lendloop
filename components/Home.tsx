@@ -1,0 +1,79 @@
+"use client";
+
+import { useEffect } from "react";
+import { SignInButton, UserButton } from "@clerk/nextjs";
+import { Authenticated, AuthLoading, Unauthenticated, useMutation, useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { AppShell } from "./AppShell";
+import { Button } from "./ui";
+
+export function Home() {
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-8">
+      <header className="mb-8 flex items-center justify-between">
+        <h1 className="text-xl font-semibold tracking-tight">LendLoop</h1>
+        <Authenticated>
+          <UserButton />
+        </Authenticated>
+      </header>
+      <AuthLoading>
+        <p className="text-sm text-stone-500">Loading...</p>
+      </AuthLoading>
+      <Unauthenticated>
+        <PublicPage />
+      </Unauthenticated>
+      <Authenticated>
+        <SignedInApp />
+      </Authenticated>
+    </div>
+  );
+}
+
+function PublicPage() {
+  const tools = useQuery(api.tools.listPublic);
+  return (
+    <main>
+      <section className="mb-10">
+        <h2 className="text-4xl font-semibold tracking-tight">Borrow what you need. Lend what you don&apos;t.</h2>
+        <p className="mt-3 max-w-xl text-stone-600">
+          LendLoop is a tool-lending board for neighbours. List a drill you rarely use, or ask to borrow one for the weekend.
+        </p>
+        <div className="mt-6">
+          <SignInButton mode="modal">
+            <Button>Sign in to lend or borrow</Button>
+          </SignInButton>
+        </div>
+      </section>
+      <section>
+        <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-stone-500">Available tools</h3>
+        {tools === undefined ? (
+          <p className="text-sm text-stone-500">Loading...</p>
+        ) : tools.length === 0 ? (
+          <p className="text-sm text-stone-500">Nothing is listed yet.</p>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {tools.map((tool, i) => (
+              <li key={i} className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-4 py-3">
+                <span className="font-medium">{tool.name}</span>
+                <span className="text-sm capitalize text-stone-500">{tool.category}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function SignedInApp() {
+  const store = useMutation(api.users.store);
+  const me = useQuery(api.users.me);
+
+  // Creates the profile (role "user") on first sign-in and keeps name and email fresh.
+  useEffect(() => {
+    void store();
+  }, [store]);
+
+  if (me === undefined || me === null) return <p className="text-sm text-stone-500">Setting up your profile...</p>;
+  return <AppShell me={me} />;
+}

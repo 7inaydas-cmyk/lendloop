@@ -1,0 +1,92 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
+import { useAction } from "@/lib/useAction";
+import { formatDay, timeAgo } from "@/lib/format";
+import { Badge, Button, Empty, ErrorNote, TrustedBadge } from "./ui";
+
+export type LoanView = FunctionReturnType<typeof api.loans.listMine>[number];
+
+const statusTone = { pending: "amber", approved: "green", declined: "red", returned: "stone", cancelled: "stone" } as const;
+
+export function LoanStatus({ loan }: { loan: LoanView }) {
+  return loan.overdue ? <Badge tone="red">Overdue</Badge> : <Badge tone={statusTone[loan.status]}>{loan.status}</Badge>;
+}
+
+/** The bonus line: recent automation activity on the loan. */
+export function AutomationLine({ loan }: { loan: LoanView }) {
+  const parts: string[] = [];
+  if (loan.lastReminderAt) parts.push(`Reminder sent ${timeAgo(loan.lastReminderAt)}`);
+  if (loan.notificationStatus === "failed") parts.push("Notification could not be delivered");
+  if (parts.length === 0) return null;
+  return <p className="mt-1 text-xs text-stone-500">{parts.join(" · ")}</p>;
+}
+
+export function LoanDates({ loan }: { loan: LoanView }) {
+  return <>{formatDay(loan.startDate)} to {formatDay(loan.endDate)}</>;
+}
+
+export function MyRequests() {
+  const loans = useQuery(api.loans.listMine);
+  if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
+  if (loans.length === 0) return <Empty>You have not asked to borrow anything yet.</Empty>;
+  return (
+    <ul className="space-y-3">
+      {loans.map((loan) => (
+        <li key={loan.id} className="rounded-lg border border-stone-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-medium">{loan.toolName}</h3>
+              <p className="text-sm text-stone-500"><LoanDates loan={loan} /> · from {loan.lenderName} {loan.lenderTrusted && <TrustedBadge />}</p>
+            </div>
+            <LoanStatus loan={loan} />
+          </div>
+          <AutomationLine loan={loan} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function IncomingRequests() {
+  const loans = useQuery(api.loans.listIncoming);
+  if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
+  if (loans.length === 0) return <Empty>No one has asked to borrow your tools yet.</Empty>;
+  return (
+    <ul className="space-y-3">
+      {loans.map((loan) => <IncomingRow key={loan.id} loan={loan} />)}
+    </ul>
+  );
+}
+
+function IncomingRow({ loan }: { loan: LoanView }) {
+  const respond = useMutation(api.loans.respond);
+  const markReturned = useMutation(api.loans.markReturned);
+  const { run, error, busy } = useAction();
+  return (
+    <li className="rounded-lg border border-stone-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-medium">{loan.toolName}</h3>
+          <p className="text-sm text-stone-500">{loan.borrowerName} · <LoanDates loan={loan} /></p>
+        </div>
+        <div className="flex items-center gap-2">
+          <LoanStatus loan={loan} />
+          {loan.status === "pending" && (
+            <>
+              <Button disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "approve" }))}>Approve</Button>
+              <Button tone="light" disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "decline" }))}>Decline</Button>
+            </>
+          )}
+          {loan.status === "approved" && (
+            <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
+          )}
+        </div>
+      </div>
+      <AutomationLine loan={loan} />
+      <ErrorNote message={error} />
+    </li>
+  );
+}
