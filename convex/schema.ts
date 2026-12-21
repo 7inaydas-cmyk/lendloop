@@ -1,0 +1,64 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export const roleValidator = v.union(v.literal("admin"), v.literal("user"));
+
+export const loanStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("approved"),
+  v.literal("declined"),
+  v.literal("returned"),
+  v.literal("cancelled"),
+);
+
+export default defineSchema({
+  // One row per person, keyed by the Clerk subject (identity.subject).
+  users: defineTable({
+    clerkId: v.string(),
+    role: roleValidator,
+    name: v.optional(v.string()),
+    email: v.optional(v.string()),
+    trustedLender: v.boolean(),
+  }).index("by_clerk_id", ["clerkId"]),
+
+  tools: defineTable({
+    ownerId: v.id("users"),
+    name: v.string(),
+    category: v.string(),
+    condition: v.string(),
+    description: v.string(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_category", ["category"]),
+
+  // Dates are calendar days in YYYY-MM-DD (UTC), both ends inclusive.
+  loans: defineTable({
+    toolId: v.id("tools"),
+    toolName: v.string(), // snapshot, so history survives a deleted listing
+    ownerId: v.id("users"),
+    borrowerId: v.id("users"),
+    startDate: v.string(),
+    endDate: v.string(),
+    status: loanStatusValidator,
+  })
+    .index("by_tool", ["toolId"])
+    .index("by_owner", ["ownerId"])
+    .index("by_borrower", ["borrowerId"])
+    .index("by_status", ["status"]),
+
+  // Audit trail of everything the automation layer did or tried to do.
+  automationEvents: defineTable({
+    kind: v.union(
+      v.literal("notification"),
+      v.literal("reminder"),
+      v.literal("workflow_failure"),
+    ),
+    status: v.string(), // sent | retrying | failed | skipped
+    loanId: v.optional(v.id("loans")),
+    idempotencyKey: v.string(),
+    detail: v.optional(v.string()),
+    attempt: v.optional(v.number()),
+  })
+    .index("by_key", ["idempotencyKey"])
+    .index("by_loan", ["loanId"]),
+});

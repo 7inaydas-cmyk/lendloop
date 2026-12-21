@@ -1,0 +1,13 @@
+node_modules
+.next
+.env
+.env.local
+.env*.local
+.convex
+convex_local_*
+*.tsbuildinfo
+next-env.d.ts
+.clerk
+.claude
+AGENTS.md
+CLAUDE.md

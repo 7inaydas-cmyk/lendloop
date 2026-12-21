@@ -1,0 +1,145 @@
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import { mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
+import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
+
+type NotifyEvent = "request_created" | "request_approved" | "request_declined" | "loan_returned";
+
+async function approvedOverlap(
+  ctx: QueryCtx,
+  toolId: Id<"tools">,
+  start: string,
+  end: string,
+  ignore?: Id<"loans">,
+) {
+  const loans = await ctx.db.query("loans").withIndex("by_tool", (q) => q.eq("toolId", toolId)).collect();
+  return loans.some(
+    (l) => l._id !== ignore && l.status === "approved" && rangesOverlap(l.startDate, l.endDate, start, end),
+  );
+}
+
+async function notify(ctx: MutationCtx, loanId: Id<"loans">, event: NotifyEvent) {
+  await ctx.scheduler.runAfter(0, internal.notifications.send, { loanId, event, attempt: 1 });
+}
+
+export const request = mutation({
+  args: { toolId: v.id("tools"), startDate: v.string(), endDate: v.string() },
+  handler: async (ctx, { toolId, startDate, endDate }) => {
+    const me = await requireUser(ctx);
+    const tool = await ctx.db.get(toolId);
+    if (!tool) throw new ConvexError("Listing not found.");
+    if (tool.ownerId === me._id) throw new ConvexError("You cannot borrow your own tool.");
+    validateRange(startDate, endDate, todayIso());
+    if (await approvedOverlap(ctx, toolId, startDate, endDate)) {
+      throw new ConvexError("That tool is already booked for some of those dates.");
+    }
+    const mine = await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).collect();
+    if (mine.some((l) => l.toolId === toolId && l.status === "pending" && rangesOverlap(l.startDate, l.endDate, startDate, endDate))) {
+      throw new ConvexError("You already have a pending request for those dates.");
+    }
+    const loanId = await ctx.db.insert("loans", {
+      toolId,
+      toolName: tool.name,
+      ownerId: tool.ownerId,
+      borrowerId: me._id,
+      startDate,
+      endDate,
+      status: "pending",
+    });
+    await notify(ctx, loanId, "request_created");
+    return loanId;
+  },
+});
+
+async function loadOwnedLoan(ctx: MutationCtx, loanId: Id<"loans">) {
+  const me = await requireUser(ctx);
+  const loan = await ctx.db.get(loanId);
+  // Same message for "missing" and "not yours", so ids cannot be probed.
+  if (!loan || loan.ownerId !== me._id) throw new ConvexError("Request not found.");
+  return loan;
+}
+
+export const respond = mutation({
+  args: { loanId: v.id("loans"), decision: v.union(v.literal("approve"), v.literal("decline")) },
+  handler: async (ctx, { loanId, decision }) => {
+    const loan = await loadOwnedLoan(ctx, loanId);
+    if (loan.status !== "pending") throw new ConvexError("Only pending requests can be answered.");
+    if (decision === "approve") {
+      if (loan.startDate < todayIso()) throw new ConvexError("The requested start date has already passed. Decline it instead.");
+      if (await approvedOverlap(ctx, loan.toolId, loan.startDate, loan.endDate, loan._id)) {
+        throw new ConvexError("Another approved loan already covers some of these dates.");
+      }
+      await ctx.db.patch(loanId, { status: "approved" });
+      await notify(ctx, loanId, "request_approved");
+    } else {
+      await ctx.db.patch(loanId, { status: "declined" });
+      await notify(ctx, loanId, "request_declined");
+    }
+  },
+});
+
+export const markReturned = mutation({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
+    const loan = await loadOwnedLoan(ctx, loanId);
+    if (loan.status !== "approved") throw new ConvexError("Only approved loans can be marked returned.");
+    await ctx.db.patch(loanId, { status: "returned" });
+    await notify(ctx, loanId, "loan_returned");
+  },
+});
+
+async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
+  const [owner, borrower, events] = await Promise.all([
+    ctx.db.get(loan.ownerId),
+    ctx.db.get(loan.borrowerId),
+    ctx.db.query("automationEvents").withIndex("by_loan", (q) => q.eq("loanId", loan._id)).order("desc").take(20),
+  ]);
+  const lastReminder = events.find((e) => e.kind === "reminder" && e.status === "sent");
+  const lastNotification = events.find((e) => e.kind === "notification");
+  const today = todayIso(now);
+  return {
+    id: loan._id,
+    toolName: loan.toolName,
+    startDate: loan.startDate,
+    endDate: loan.endDate,
+    status: loan.status,
+    overdue: loan.status === "approved" && loan.endDate < today,
+    lenderName: owner?.name ?? "A neighbour",
+    lenderTrusted: owner?.trustedLender ?? false,
+    borrowerName: borrower?.name ?? "A neighbour",
+    lastReminderAt: lastReminder?._creationTime ?? null,
+    notificationStatus: lastNotification?.status ?? null,
+  };
+}
+
+export const listMine = query({
+  args: {},
+  handler: async (ctx) => {
+    const me = await getCurrentUser(ctx);
+    if (!me) return [];
+    const loans = await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).order("desc").take(100);
+    return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+  },
+});
+
+export const listIncoming = query({
+  args: {},
+  handler: async (ctx) => {
+    const me = await getCurrentUser(ctx);
+    if (!me) return [];
+    const loans = await ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", me._id)).order("desc").take(100);
+    return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+  },
+});
+
+export const listAll = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const loans = await ctx.db.query("loans").order("desc").take(200);
+    return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+  },
+});
