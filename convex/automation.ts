@@ -89,6 +89,7 @@ export const logNotification = internalMutation({
     status: v.string(),
     attempt: v.number(),
     detail: v.optional(v.string()),
+    queuedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.query("automationEvents").withIndex("by_key", (q) => q.eq("idempotencyKey", args.idempotencyKey)).first();

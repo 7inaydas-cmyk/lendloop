@@ -48,8 +48,8 @@ export const buildPayload = internalQuery({
  * logged to automationEvents, so a dead webhook is visible rather than silent.
  */
 export const send = internalAction({
-  args: { loanId: v.id("loans"), event: eventValidator, attempt: v.number() },
-  handler: async (ctx, { loanId, event, attempt }) => {
+  args: { loanId: v.id("loans"), event: eventValidator, attempt: v.number(), queuedAt: v.optional(v.number()) },
+  handler: async (ctx, { loanId, event, attempt, queuedAt }) => {
     const log = (status: string, detail?: string) =>
       ctx.runMutation(internal.automation.logNotification, {
         idempotencyKey: `${loanId}:${event}:${attempt}`,
@@ -57,6 +57,7 @@ export const send = internalAction({
         status,
         attempt,
         detail,
+        queuedAt,
       });
 
     const url = process.env.N8N_WEBHOOK_URL;
@@ -100,6 +101,7 @@ export const send = internalAction({
         loanId,
         event,
         attempt: attempt + 1,
+        queuedAt,
       });
     } else {
       await log("failed", `${failure} (gave up after ${MAX_ATTEMPTS} attempts)`);

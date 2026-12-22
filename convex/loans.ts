@@ -137,16 +137,24 @@ export const cancel = mutation({
   },
 });
 
+/** The event queued last decides, through its latest attempt. */
+function newestNotificationStatus(attempts: Doc<"automationEvents">[]) {
+  const queued = (e: Doc<"automationEvents">) => e.queuedAt ?? e._creationTime;
+  const sorted = [...attempts].sort((a, b) => queued(a) - queued(b) || a._creationTime - b._creationTime);
+  return sorted.at(-1)?.status ?? null;
+}
+
 async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
-  const [approved, owner, borrower, events] = await Promise.all([
+  const events = (kind: "notification" | "reminder") =>
+    ctx.db.query("automationEvents").withIndex("by_loan_kind", (q) => q.eq("loanId", loan._id).eq("kind", kind)).order("desc");
+  const [approved, owner, borrower, notifications, reminders] = await Promise.all([
     loan.status === "approved" ? approvedLoans(ctx, loan.toolId) : [],
     ctx.db.get(loan.ownerId),
     ctx.db.get(loan.borrowerId),
-    ctx.db.query("automationEvents").withIndex("by_loan", (q) => q.eq("loanId", loan._id)).order("desc").take(20),
+    events("notification").collect(), // at most four attempts per status change
+    events("reminder").take(20),
   ]);
-  const lastReminder = events.find((e) => e.kind === "reminder" && e.status === "sent");
-  const latestReminder = events.find((e) => e.kind === "reminder");
-  const lastNotification = events.find((e) => e.kind === "notification");
+  const lastReminder = reminders.find((e) => e.status === "sent");
   const today = todayIso(now);
   return {
     id: loan._id,
@@ -161,8 +169,8 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     lenderTrusted: owner?.trustedLender ?? false,
     borrowerName: borrower?.name ?? "A neighbour",
     lastReminderAt: lastReminder?._creationTime ?? null,
-    reminderFailed: latestReminder?.status === "failed",
-    notificationStatus: lastNotification?.status ?? null,
+    reminderFailed: reminders[0]?.status === "failed",
+    notificationStatus: newestNotificationStatus(notifications),
   };
 }
 

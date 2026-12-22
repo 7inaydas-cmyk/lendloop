@@ -60,7 +60,8 @@ export default defineSchema({
     idempotencyKey: v.string(),
     detail: v.optional(v.string()),
     attempt: v.optional(v.number()),
+    queuedAt: v.optional(v.number()), // notifications: when the event was first sent
   })
     .index("by_key", ["idempotencyKey"])
-    .index("by_loan", ["loanId"]),
+    .index("by_loan_kind", ["loanId", "kind"]),
 });
