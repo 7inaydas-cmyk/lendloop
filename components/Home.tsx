@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SignInButton, UserButton } from "@clerk/nextjs";
 import { Authenticated, AuthLoading, Unauthenticated, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { errorMessage } from "@/lib/format";
 import { useToday } from "@/lib/useToday";
 import { AppShell } from "./AppShell";
-import { Button } from "./ui";
+import { Button, ErrorNote } from "./ui";
 
 export function Home() {
   return (
@@ -70,11 +71,23 @@ function SignedInApp() {
   const store = useMutation(api.users.store);
   const me = useQuery(api.users.me);
 
-  // Creates the profile (role "user") on first sign-in and keeps name and email fresh.
-  useEffect(() => {
-    void store();
-  }, [store]);
+  const [error, setError] = useState<string | null>(null);
 
-  if (me === undefined || me === null) return <p className="text-sm text-stone-500">Setting up your profile...</p>;
-  return <AppShell me={me} />;
+  // Creates the profile (role "user") on first sign-in and keeps name and email fresh.
+  const saveProfile = useCallback(() => {
+    store().then(
+      () => setError(null),
+      (e) => setError(errorMessage(e)),
+    );
+  }, [store]);
+  useEffect(saveProfile, [saveProfile]);
+
+  if (me) return <AppShell me={me} />;
+  if (!error) return <p className="text-sm text-stone-500">Setting up your profile...</p>;
+  return (
+    <div>
+      <ErrorNote message={`We could not set up your profile. ${error}`} />
+      <Button className="mt-3" onClick={() => { setError(null); saveProfile(); }}>Try again</Button>
+    </div>
+  );
 }
