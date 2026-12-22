@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { todayIso } from "@/convex/lib/dates";
+import { dayKey, todayIso } from "@/convex/lib/dates";
 
-/** Today's UTC day, kept current on a page left open over midnight. */
-export function useToday(): string {
-  const [today, setToday] = useState(() => todayIso());
+/** Keeps a value read from the clock current on a page left open. */
+function useClock(read: () => string): string {
+  const [value, setValue] = useState(read);
   useEffect(() => {
-    const timer = setInterval(() => setToday(todayIso()), 60_000);
+    const timer = setInterval(() => setValue(read()), 60_000);
     return () => clearInterval(timer);
-  }, []);
-  return today;
+  }, [read]);
+  return value;
 }
+
+/** Today's UTC day. */
+export const useToday = () => useClock(todayIso);
+
+/** The `day` argument for queries: see convex/lib/dayArg.ts. */
+export const useDayKey = () => useClock(dayKey);

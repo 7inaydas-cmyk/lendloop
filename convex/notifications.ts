@@ -100,7 +100,7 @@ export const send = internalAction({
       await log("sent");
       return;
     }
-    // Once n8n has the event, it would skip a retry as a repeat.
+    // By then n8n has normally stored the event id, and would skip a retry as a repeat.
     if (attempt < MAX_ATTEMPTS && !accepted) {
       await log("retrying", failure);
       await ctx.scheduler.runAfter(BACKOFF_SECONDS[attempt - 1] * 1000, internal.notifications.send, {

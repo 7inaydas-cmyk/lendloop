@@ -7,6 +7,14 @@ export function todayIso(nowMs: number = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+/**
+ * Changes at midnight UTC and again ten minutes later. The second change
+ * catches a browser whose clock reached midnight before the server's did.
+ */
+export function dayKey(nowMs: number = Date.now()): string {
+  return `${todayIso(nowMs)}/${todayIso(nowMs - 10 * 60_000)}`;
+}
+
 function parseDay(value: string): number | null {
   if (!ISO_DAY.test(value)) return null;
   const ms = Date.parse(`${value}T00:00:00Z`);

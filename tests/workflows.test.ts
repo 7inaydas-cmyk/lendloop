@@ -10,12 +10,12 @@ const AsyncFunction = (async () => {}).constructor as new (...args: string[]) =>
 
 type Item = { json: unknown };
 
-async function runNode(file: string, name: string, items: Item[], { raw = Buffer.alloc(0) } = {}) {
+async function runNode(file: string, name: string, items: Item[], { raw = Buffer.alloc(0) as Buffer | null } = {}) {
   const workflow = JSON.parse(readFileSync(`n8n/workflows/${file}`, "utf8"));
   const code = workflow.nodes.find((n: { name: string }) => n.name === name).parameters.jsCode;
   const run = new AsyncFunction("require", "$env", "$input", "console", code);
   const quiet = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  const context = { helpers: { getBinaryDataBuffer: async () => raw } };
+  const context = { helpers: { getBinaryDataBuffer: async () => { if (!raw) throw new Error("no binary data"); return raw; } } };
   return run.call(context, createRequire(import.meta.url), { LENDLOOP_SHARED_SECRET: SECRET }, { first: () => items[0], all: () => items }, quiet);
 }
 
@@ -34,6 +34,12 @@ describe("request notification workflow", () => {
     expect(json).toMatchObject({ valid: true, payload: { toolName: "Crêpe pan – 30cm" } });
     const [tampered] = await verify(sent, JSON.stringify(JSON.parse(sent)));
     expect(tampered.json).toMatchObject({ valid: false, payload: null });
+  });
+
+  it("rejects a request without a readable body instead of failing", async () => {
+    const headers = { "x-lendloop-timestamp": String(Math.floor(Date.now() / 1000)), "x-lendloop-signature": "ab" };
+    const [{ json }] = await runNode("01-request-notification.json", "Verify signature", [{ json: { headers } }], { raw: null });
+    expect(json).toMatchObject({ valid: false, payload: null });
   });
 
   it("rejects a signature made for another destination", async () => {

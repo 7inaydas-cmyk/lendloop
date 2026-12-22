@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { useAction } from "@/lib/useAction";
-import { useToday } from "@/lib/useToday";
+import { useDayKey } from "@/lib/useToday";
 import { formatDay, timeAgo } from "@/lib/format";
 import { ConfirmButton } from "./ConfirmButton";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge } from "./ui";
@@ -35,7 +35,9 @@ export function WaitingNote({ loan, forLender = false }: { loan: LoanView; forLe
   const text = loan.waiting
     ? "The tool has not come back from an earlier loan yet."
     : forLender
-      ? `The tool came back late. Did ${loan.borrowerName} get it after that?`
+      ? loan.canConfirmHandover
+        ? `The tool came back late. Did ${loan.borrowerName} get it after that?`
+        : `The tool came back late, and a later booking has started. Mark this one returned if ${loan.borrowerName} had the tool, or cancel it if not.`
       : "The tool came back late. The lender has not said it was handed over.";
   return <p className="mt-1 text-sm text-amber-800">{text}</p>;
 }
@@ -45,7 +47,7 @@ export function LoanDates({ loan }: { loan: LoanView }) {
 }
 
 export function MyRequests() {
-  const loans = useQuery(api.loans.listMine, { day: useToday() });
+  const loans = useQuery(api.loans.listMine, { day: useDayKey() });
   if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
   if (loans.length === 0) return <Empty>You have not asked to borrow anything yet.</Empty>;
   return (
@@ -83,7 +85,7 @@ function OwnRow({ loan }: { loan: LoanView }) {
 }
 
 export function IncomingRequests() {
-  const loans = useQuery(api.loans.listIncoming, { day: useToday() });
+  const loans = useQuery(api.loans.listIncoming, { day: useDayKey() });
   if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
   if (loans.length === 0) return <Empty>No one has asked to borrow your tools yet.</Empty>;
   return (

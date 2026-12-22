@@ -186,7 +186,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     lenderName: owner?.name ?? "A neighbour",
     lenderTrusted: owner?.trustedLender ?? false,
     borrowerName: borrower?.name ?? "A neighbour",
-    lastReminderAt: lastReminder?._creationTime ?? null,
+    lastReminderAt: lastReminder?.sentAt ?? lastReminder?._creationTime ?? null,
     reminderFailed: reminders[0]?.status === "failed",
     notificationStatus: newestNotificationStatus(notifications),
   };

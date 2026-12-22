@@ -109,6 +109,19 @@ describe("reminder write-back", () => {
     expect(await t.run((ctx) => ctx.db.query("automationEvents").collect())).toMatchObject([{ status: "sent" }]);
   });
 
+  it("shows when the reminder went out, not when it first failed", async () => {
+    const { t, bob, loanId } = await overdueScene();
+    const post = async (status: string) => {
+      const body = JSON.stringify({ idempotencyKey: `${loanId}:${day(0)}`, loanId, status });
+      await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed("reminder-status", body) });
+    };
+    await post("failed");
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    const sentAt = Date.now();
+    await post("sent");
+    expect((await bob.query(api.loans.listMine, {}))[0].lastReminderAt).toBeGreaterThanOrEqual(sentAt);
+  });
+
   it("records the same loan again on a different day", async () => {
     const { t, loanId } = await overdueScene();
     for (const date of [day(0), day(1)]) {

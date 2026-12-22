@@ -6,14 +6,14 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORIES } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
-import { useToday } from "@/lib/useToday";
+import { useDayKey, useToday } from "@/lib/useToday";
 import { formatDay } from "@/lib/format";
 import { ConfirmButton } from "./ConfirmButton";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge, inputClass } from "./ui";
 
 export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
   const [category, setCategory] = useState("");
-  const day = useToday();
+  const day = useDayKey();
   const tools = useQuery(api.tools.listAll, { day, category: category || undefined });
   const [requesting, setRequesting] = useState<string | null>(null);
   const [requested, setRequested] = useState<string | null>(null);

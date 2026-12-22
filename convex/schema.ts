@@ -65,6 +65,7 @@ export default defineSchema({
     detail: v.optional(v.string()),
     attempt: v.optional(v.number()),
     queuedAt: v.optional(v.number()), // notifications: when the event was first sent
+    sentAt: v.optional(v.number()), // reminders: when a failed one was sent after all
   })
     .index("by_key", ["idempotencyKey"])
     .index("by_loan_kind", ["loanId", "kind"]),

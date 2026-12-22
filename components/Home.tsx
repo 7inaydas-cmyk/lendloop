@@ -5,7 +5,7 @@ import { SignInButton, UserButton } from "@clerk/nextjs";
 import { Authenticated, AuthLoading, Unauthenticated, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/format";
-import { useToday } from "@/lib/useToday";
+import { useDayKey } from "@/lib/useToday";
 import { AppShell } from "./AppShell";
 import { Button, ErrorNote } from "./ui";
 
@@ -32,7 +32,7 @@ export function Home() {
 }
 
 function PublicPage() {
-  const tools = useQuery(api.tools.listPublic, { day: useToday() });
+  const tools = useQuery(api.tools.listPublic, { day: useDayKey() });
   return (
     <main>
       <section className="mb-10">

@@ -50,7 +50,7 @@ export const recordReminder = internalMutation({
     const existing = await ctx.db.query("automationEvents").withIndex("by_key", (q) => q.eq("idempotencyKey", args.idempotencyKey)).first();
     if (existing) {
       if (existing.status !== "failed" || args.status !== "sent") return { duplicate: true as const };
-      await ctx.db.patch(existing._id, { status: "sent", detail: args.detail?.slice(0, 300) });
+      await ctx.db.patch(existing._id, { status: "sent", sentAt: Date.now(), detail: args.detail?.slice(0, 300) });
       return { duplicate: false as const };
     }
     const loanId = ctx.db.normalizeId("loans", args.loanId);
