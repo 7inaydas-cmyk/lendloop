@@ -54,7 +54,7 @@ export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
               {requesting === tool.id && (
                 <RequestForm
                   toolId={tool.id}
-                  firstDay={tool.available || tool.overdue ? day : addDays(tool.onLoanUntil!, 1)}
+                  firstDay={tool.available ? day : addDays(tool.overdue ? day : tool.onLoanUntil!, 1)}
                   onDone={() => { setRequesting(null); setRequested(tool.id); }}
                 />
               )}
