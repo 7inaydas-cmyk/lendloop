@@ -87,6 +87,11 @@ function RequestForm({ toolId, firstDay, booked, onDone }: { toolId: Id<"tools">
   const [end, setEnd] = useState(firstDay);
   const { run, error, busy } = useAction();
 
+  function changeStart(day: string) {
+    setStart(day);
+    if (end < day) setEnd(day);
+  }
+
   return (
     <form
       className="mt-3 flex flex-wrap items-end gap-3 border-t border-stone-100 pt-3"
@@ -95,7 +100,7 @@ function RequestForm({ toolId, firstDay, booked, onDone }: { toolId: Id<"tools">
         if (await run(() => request({ toolId, startDate: start, endDate: end }))) onDone();
       }}
     >
-      <label className="text-sm">From<input type="date" required min={today} className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} /></label>
+      <label className="text-sm">From<input type="date" required min={today} className={inputClass} value={start} onChange={(e) => changeStart(e.target.value)} /></label>
       <label className="text-sm">To<input type="date" required min={start} className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       <Button type="submit" disabled={busy}>Send request</Button>
       {booked.length > 0 && (

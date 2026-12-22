@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { SignInButton, UserButton } from "@clerk/nextjs";
+import { SignInButton, SignOutButton, useAuth, UserButton } from "@clerk/nextjs";
 import { Authenticated, AuthLoading, Unauthenticated, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/format";
@@ -31,8 +31,21 @@ export function Home() {
   );
 }
 
+/** Signed in to Clerk, but Convex has not accepted it after a few seconds. */
+function useRejectedSignIn() {
+  const { isSignedIn } = useAuth();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const timer = setTimeout(() => setWaited(true), 5000);
+    return () => { clearTimeout(timer); setWaited(false); };
+  }, [isSignedIn]);
+  return !!isSignedIn && waited;
+}
+
 function PublicPage() {
   const tools = useQuery(api.tools.listPublic, { day: useDayKey() });
+  const rejected = useRejectedSignIn();
   return (
     <main>
       <section className="mb-10">
@@ -41,9 +54,16 @@ function PublicPage() {
           LendLoop is a tool-lending board for neighbours. List a drill you rarely use, or ask to borrow one for the weekend.
         </p>
         <div className="mt-6">
-          <SignInButton mode="modal" withSignUp>
-            <Button>Sign in to lend or borrow</Button>
-          </SignInButton>
+          {rejected ? (
+            <>
+              <ErrorNote message="You are signed in, but LendLoop's server did not accept it. If you are setting the app up, check the Clerk and Convex connection in the README." />
+              <SignOutButton><Button className="mt-3" tone="light">Sign out</Button></SignOutButton>
+            </>
+          ) : (
+            <SignInButton mode="modal" withSignUp>
+              <Button>Sign in to lend or borrow</Button>
+            </SignInButton>
+          )}
         </div>
       </section>
       <section>
