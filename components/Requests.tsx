@@ -7,7 +7,7 @@ import { useAction } from "@/lib/useAction";
 import { useDayKey } from "@/lib/useToday";
 import { formatDay, timeAgo } from "@/lib/format";
 import { ConfirmButton } from "./ConfirmButton";
-import { Badge, Button, Empty, ErrorNote, TrustedBadge } from "./ui";
+import { Badge, Button, Empty, ErrorNote, Loading, TrustedBadge } from "./ui";
 
 export type LoanView = FunctionReturnType<typeof api.loans.listMine>[number];
 
@@ -48,7 +48,7 @@ export function LoanDates({ loan }: { loan: LoanView }) {
 
 export function MyRequests() {
   const loans = useQuery(api.loans.listMine, { day: useDayKey() });
-  if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
+  if (loans === undefined) return <Loading />;
   if (loans.length === 0) return <Empty>You have not asked to borrow anything yet.</Empty>;
   return (
     <ul className="space-y-3">
@@ -86,7 +86,7 @@ function OwnRow({ loan }: { loan: LoanView }) {
 
 export function IncomingRequests() {
   const loans = useQuery(api.loans.listIncoming, { day: useDayKey() });
-  if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
+  if (loans === undefined) return <Loading />;
   if (loans.length === 0) return <Empty>No one has asked to borrow your tools yet.</Empty>;
   return (
     <ul className="space-y-3">

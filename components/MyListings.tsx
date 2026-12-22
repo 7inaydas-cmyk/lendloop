@@ -8,7 +8,7 @@ import { CATEGORIES, CONDITIONS } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
 import { useDayKey } from "@/lib/useToday";
 import { ConfirmButton } from "./ConfirmButton";
-import { Badge, Button, Empty, ErrorNote, inputClass } from "./ui";
+import { AvailabilityBadge, Button, Empty, ErrorNote, Loading, inputClass } from "./ui";
 
 type Draft = { name: string; category: string; condition: string; description: string };
 const blank: Draft = { name: "", category: CATEGORIES[0], condition: "good", description: "" };
@@ -21,7 +21,7 @@ export function MyListings() {
     <section className="space-y-4">
       <Button onClick={() => setEditing(editing === "new" ? null : "new")}>List a tool</Button>
       {editing === "new" && <ToolForm initial={blank} onDone={() => setEditing(null)} />}
-      {tools === undefined ? <p className="text-sm text-stone-500">Loading...</p> : tools.length === 0 ? (
+      {tools === undefined ? <Loading /> : tools.length === 0 ? (
         <Empty>You have not listed anything yet.</Empty>
       ) : (
         <ul className="space-y-3">
@@ -32,7 +32,7 @@ export function MyListings() {
               ) : (
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-medium">{tool.name} {tool.available ? <Badge tone="green">Available</Badge> : <Badge tone="amber">On loan</Badge>}</h3>
+                    <h3 className="font-medium">{tool.name} <AvailabilityBadge tool={tool} /></h3>
                     <p className="text-sm text-stone-500"><span className="capitalize">{tool.category}</span> · {tool.condition}</p>
                     {tool.description && <p className="mt-1 text-sm">{tool.description}</p>}
                   </div>

@@ -6,7 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useAction } from "@/lib/useAction";
 import { useDayKey } from "@/lib/useToday";
 import { timeAgo } from "@/lib/format";
-import { Badge, Button, ErrorNote, TrustedBadge } from "./ui";
+import { Badge, Button, ErrorNote, Loading, TrustedBadge } from "./ui";
 import { AutomationLine, LoanDates, LoanStatus, WaitingNote } from "./Requests";
 
 export function AdminPanel() {
@@ -18,9 +18,11 @@ export function AdminPanel() {
     <div className="space-y-8">
       <section>
         <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-stone-500">People</h2>
-        <ul className="divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
-          {users?.map((u) => <PersonRow key={u.id} person={u} />)}
-        </ul>
+        {users === undefined ? <Loading /> : (
+          <ul className="divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
+            {users.map((u) => <PersonRow key={u.id} person={u} />)}
+          </ul>
+        )}
       </section>
       <section>
         <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-stone-500">All loans</h2>
@@ -35,8 +37,9 @@ export function AdminPanel() {
               <AutomationLine loan={loan} />
             </li>
           ))}
-          {loans?.length === 0 && <p className="text-sm text-stone-500">No loans yet.</p>}
         </ul>
+        {loans === undefined && <Loading />}
+        {loans?.length === 0 && <p className="text-sm text-stone-500">No loans yet.</p>}
       </section>
       <section>
         <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-stone-500">Recent automation activity</h2>
@@ -48,8 +51,9 @@ export function AdminPanel() {
               <span className="text-stone-500">{timeAgo(e.at)}{e.detail ? ` · ${e.detail}` : ""}</span>
             </li>
           ))}
-          {events?.length === 0 && <p className="text-sm text-stone-500">Nothing yet.</p>}
         </ul>
+        {events === undefined && <Loading />}
+        {events?.length === 0 && <p className="text-sm text-stone-500">Nothing yet.</p>}
       </section>
     </div>
   );

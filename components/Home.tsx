@@ -7,7 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/format";
 import { useDayKey } from "@/lib/useToday";
 import { AppShell } from "./AppShell";
-import { Button, ErrorNote } from "./ui";
+import { Button, ErrorNote, Loading } from "./ui";
 
 export function Home() {
   return (
@@ -19,7 +19,7 @@ export function Home() {
         </Authenticated>
       </header>
       <AuthLoading>
-        <p className="text-sm text-stone-500">Loading...</p>
+        <Loading />
       </AuthLoading>
       <Unauthenticated>
         <PublicPage />
@@ -69,7 +69,7 @@ function PublicPage() {
       <section>
         <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-stone-500">Available tools</h3>
         {tools === undefined ? (
-          <p className="text-sm text-stone-500">Loading...</p>
+          <Loading />
         ) : tools.length === 0 ? (
           <p className="text-sm text-stone-500">No tools are available right now.</p>
         ) : (

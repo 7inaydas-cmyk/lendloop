@@ -9,7 +9,7 @@ import { useAction } from "@/lib/useAction";
 import { useDayKey, useToday } from "@/lib/useToday";
 import { formatDay } from "@/lib/format";
 import { ConfirmButton } from "./ConfirmButton";
-import { Badge, Button, Empty, ErrorNote, TrustedBadge, inputClass } from "./ui";
+import { AvailabilityBadge, Button, Empty, ErrorNote, Loading, TrustedBadge, inputClass } from "./ui";
 
 export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
   const [category, setCategory] = useState("");
@@ -27,7 +27,7 @@ export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
           {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
-      {tools === undefined ? <p className="text-sm text-stone-500">Loading...</p> : tools.length === 0 ? (
+      {tools === undefined ? <Loading /> : tools.length === 0 ? (
         <Empty>No tools here yet. List one from My listings.</Empty>
       ) : (
         <ul className="space-y-3">
@@ -43,9 +43,7 @@ export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
                   {tool.description && <p className="mt-1 text-sm text-stone-700">{tool.description}</p>}
                 </div>
                 <div className="flex items-center gap-2">
-                  {tool.available ? <Badge tone="green">Available</Badge> : (
-                    <Badge tone={tool.overdue ? "red" : "amber"}>{tool.overdue ? "Overdue" : `On loan until ${formatDay(tool.onLoanUntil!)}`}</Badge>
-                  )}
+                  <AvailabilityBadge tool={tool} />
                   {!tool.isMine && <Button tone="light" onClick={() => { setRequesting(requesting === tool.id ? null : tool.id); setRequested(null); }}>Request</Button>}
                   {isAdmin && <AdminRemove toolId={tool.id} />}
                 </div>

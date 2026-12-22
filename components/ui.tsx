@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatDay } from "@/lib/format";
 
 export function Badge({ children, tone = "stone" }: { children: ReactNode; tone?: "stone" | "green" | "amber" | "red" | "blue" }) {
   const tones = {
@@ -13,6 +14,15 @@ export function Badge({ children, tone = "stone" }: { children: ReactNode; tone?
 
 export function TrustedBadge() {
   return <Badge tone="blue">Trusted Lender</Badge>;
+}
+
+export function AvailabilityBadge({ tool }: { tool: { onLoanUntil: string | null; overdue: boolean } }) {
+  if (tool.onLoanUntil === null) return <Badge tone="green">Available</Badge>;
+  return tool.overdue ? <Badge tone="red">Overdue</Badge> : <Badge tone="amber">On loan until {formatDay(tool.onLoanUntil)}</Badge>;
+}
+
+export function Loading() {
+  return <p className="text-sm text-stone-500">Loading...</p>;
 }
 
 export function Button({ tone = "dark", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "dark" | "light" | "danger" }) {
