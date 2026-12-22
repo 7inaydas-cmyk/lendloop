@@ -7,9 +7,9 @@ Stack: Next.js (App Router) and TypeScript, Tailwind CSS, Clerk for sign-in, Con
 ## What it does
 
 - **Public page**: name, tagline, a read-only list of available tools (name and category only) and a "Sign in to lend or borrow" button wired to Clerk.
-- **Signed in**: list, edit and delete your own tools (name, category, condition, short description); browse all tools with availability and a category filter; request a tool for a date range; approve or decline requests on your own tools; mark a loan returned. Views: All tools, My listings, My requests, Incoming requests.
+- **Signed in**: list, edit and delete your own tools (name, category, condition, short description); browse all tools with availability and a category filter; request a tool for a date range; approve or decline requests on your own tools; cancel your own pending request; mark a loan returned. Views: All tools, My listings, My requests, Incoming requests.
 - **Admin** (extra tab): remove any listing, see all loans, mark a lender as Trusted Lender, and see recent automation activity including failures. The badge shows next to the lender in the UI.
-- **Automation**: n8n sends a (mock, logged) notification when a request is created or changes status, and runs a daily overdue reminder. Each loan shows lines such as "Reminder sent 2 days ago".
+- **Automation**: n8n sends a (mock, logged) notification when a request is created or changes status, including cancellation, and runs a daily overdue reminder. Each loan shows lines such as "Reminder sent 2 days ago".
 
 ## Architecture
 
@@ -94,7 +94,9 @@ For a first look you can run Clerk in keyless mode: leave the Clerk keys empty, 
 npm run dev
 ```
 
-Open http://localhost:3000. The first time someone signs in, a `users` row is created with the role `user`.
+Open http://localhost:3000. If port 3000 is taken, Next.js moves to another port and prints the address. `localhost` and `127.0.0.1` hold separate sessions, so one browser can be the lender on one and the borrower on the other.
+
+The first time someone signs in, a `users` row is created with the role `user`.
 
 ### 5. Make an admin
 
@@ -137,11 +139,11 @@ docker compose restart n8n
 
 Open each workflow in the n8n UI and switch it to **Active**. The notification webhook then listens at the production URL in `N8N_WEBHOOK_URL`.
 
-The workflows hold no secrets. They read `$env.LENDLOOP_SHARED_SECRET` and `$env.CONVEX_SITE_URL`, which `docker-compose.yml` passes in. Two flags make that work: `NODE_FUNCTION_ALLOW_BUILTIN=crypto` (the Code nodes use Node's `crypto`) and `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (lets nodes read `$env`).
+The workflows hold no secrets. They read `$env.LENDLOOP_SHARED_SECRET` and `$env.CONVEX_SITE_URL`, which `docker-compose.yml` passes in. Three flags make that work: `NODE_FUNCTION_ALLOW_BUILTIN=crypto` (the Code nodes use Node's `crypto`), `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (lets nodes read `$env`) and `CODE_ENABLE_STDOUT=true` (prints the mock notification lines to the container log).
 
 ### 8. Try it
 
-Sign in as two different people (two browsers or one normal and one private window). Person A lists a tool, person B requests it, and A approves. Watch the n8n **Executions** list and `docker compose logs -f n8n` for the logged notification. To exercise the reminder path without waiting, open workflow 2 and use **Execute workflow**, after making an approved loan overdue.
+Sign in as two different people (two browsers, one normal and one private window, or `localhost` and `127.0.0.1`). Person A lists a tool, person B requests it, and A approves. Watch the n8n **Executions** list and `docker compose logs -f n8n` for the logged notification. To exercise the reminder path without waiting, open workflow 2 and use **Execute workflow**, after making an approved loan overdue.
 
 ### Tests and checks
 
@@ -164,7 +166,7 @@ npm run build        # needs a Clerk publishable key; any well-formed test key i
 | `N8N_WEBHOOK_URL` | Convex env | Production URL of the notification webhook. If unset, notifications are skipped and logged as such. |
 | `CONVEX_SITE_URL` | n8n env | Base URL of Convex HTTP actions, as seen from the n8n container. |
 | `N8N_ENCRYPTION_KEY` | n8n env | Encrypts credentials stored in n8n. |
-| `NODE_FUNCTION_ALLOW_BUILTIN`, `N8N_BLOCK_ENV_ACCESS_IN_NODE` | n8n env | Let Code nodes use `crypto` and read `$env` (already set in `docker-compose.yml`). |
+| `NODE_FUNCTION_ALLOW_BUILTIN`, `N8N_BLOCK_ENV_ACCESS_IN_NODE`, `CODE_ENABLE_STDOUT` | n8n env | Let Code nodes use `crypto`, read `$env` and log to stdout (already set in `docker-compose.yml`). |
 
 `.env.example` lists all of them with placeholder values. Real values are never committed.
 
@@ -176,25 +178,28 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 | --- | --- |
 | Create a listing | Any signed-in user. The owner is always the caller. |
 | Edit a listing | Owner only (admins included; they remove, they do not rewrite). |
-| Delete a listing | Owner (not while it is out on loan), or an admin. Open requests are cancelled. |
-| Request a loan | Signed in, not your own tool, valid dates, no overlap with an approved loan. |
-| Approve or decline | The tool's owner only, for pending requests. Approval re-checks overlap. |
+| Delete a listing | Owner (not while it is out on loan), or an admin. Pending requests and future bookings are cancelled and the borrowers told. |
+| Cancel a request | The borrower only, while it is pending. The lender is told. |
+| Request a loan | Signed in, not your own tool, valid dates, no overlap with an approved loan. While the tool is overdue, the start date must be after today. |
+| Approve or decline | The tool's owner only, for pending requests. Approval re-checks overlap and is refused while the tool is overdue. |
 | Mark returned | The tool's owner only, for approved loans. |
 | See requests | Borrowers see their own requests, owners see requests on their tools. |
 | All loans, people list, automation log, Trusted Lender | Admin only. |
 | Set a role | Internal mutation, run from the command line only. |
 
+Removing a listing whose tool is out keeps that loan open, so reminders continue and the lender can still mark it returned.
+
 A missing request and one that belongs to someone else give the same "not found" error, so ids cannot be probed.
 
 ## Integration design
 
-**Request notification (workflow 1).** A mutation that creates or changes a loan schedules `notifications.send`. That action builds a small payload, signs it and POSTs it to the n8n webhook. A Code node in n8n verifies the signature and timestamp, then an IF node routes valid calls to a mock notification (a log line) and answers 200, and invalid ones to a 401. The recipient is the lender for a new request and the borrower for every later change.
+**Request notification (workflow 1).** A mutation that creates or changes a loan schedules `notifications.send`. That action builds a small payload, signs it and POSTs it to the n8n webhook. A Code node in n8n verifies the signature over the raw bytes received (the Webhook node's Raw Body option) and checks the timestamp, then an IF node routes valid calls past the duplicate check to a mock notification (a log line) and answers 200, and invalid ones to a 401. The recipient is the lender for a new or withdrawn request and the borrower for every other change.
 
-**Overdue reminders (workflow 2).** A Schedule Trigger runs daily at 09:00. It calls the signed `GET /n8n/overdue`, logs a reminder for each overdue loan, and POSTs each result to the signed `POST /n8n/reminder-status`.
+**Overdue reminders (workflow 2).** A Schedule Trigger runs daily at 09:00. It calls the signed `GET /n8n/overdue`, logs a reminder for each overdue loan, and POSTs each result (`sent` or `failed`) to the signed `POST /n8n/reminder-status`. A borrower with no email address is reported as `failed` with that reason, and the loan shows "Reminder could not be sent".
 
 **Signing.** Both directions use `HMAC-SHA256(secret, timestamp + "." + body)`, sent as `x-lendloop-signature` (hex) and `x-lendloop-timestamp` (Unix seconds). The receiver rejects anything with a missing or malformed header, a timestamp more than five minutes from its own clock, or a signature that does not match. Convex compares in constant time (`convex/lib/hmac.ts`); n8n uses `crypto.timingSafeEqual`. The secret comes from environment variables on both sides.
 
-**Idempotency.** Write-backs carry an `idempotencyKey` (loan id plus the date, for reminders). `recordReminder` looks the key up on an index in `automationEvents` and ignores a repeat, so a retried request never creates a second reminder record. The same applies to failure reports (keyed by n8n execution id) and to each outbound attempt (loan, event and attempt number).
+**Idempotency.** Convex issues an `idempotencyKey` with each overdue loan (loan id plus the UTC day). A loan already reminded that day is not returned again, so running the workflow twice sends one reminder. `recordReminder` looks the key up on an index in `automationEvents`: a repeat changes nothing, except that a success replaces an earlier failure. Failure reports are keyed by n8n execution id and outbound attempts by loan, event and attempt number. The notification workflow passes each `eventId` through n8n's Remove Duplicates node, which stores what it has seen in the n8n database (up to 10,000), and answers a repeat with 200 without notifying again. The id is stored before the notification step runs, which is acceptable for a mock that only writes a log line; a real sender should record it after a successful send. Likewise, if a reminder is sent but its write-back never reaches Convex, the next run sends it again. It should also pass these keys to the email or chat provider.
 
 **Failure handling.**
 - The HTTP Request nodes have Retry On Fail with four tries and five seconds between them.
@@ -203,11 +208,13 @@ A missing request and one that belongs to someone else give the same "not found"
 
 **Activity on each loan.** Loans show "Reminder sent 2 days ago", taken from `automationEvents`.
 
+**Dates on an open page.** Convex caches query results until data or arguments change. The client passes its UTC day as an argument so that "available" and "overdue" refresh after midnight; the server ignores the value and uses its own clock.
+
 ## Security and data minimisation
 
 - **Public data**: the public query returns `{ name, category }` and nothing else: no ids, no owner, no description. A test asserts the exact keys. Tools that are out on loan are left out.
 - **Webhook payload** to n8n contains only: event, loan id, tool name, status, dates, and the recipient's email and opaque id. No names, descriptions, Clerk ids or the other party's details.
-- **Overdue endpoint** returns only loan id, tool name, borrower email, due date and days overdue.
+- **Overdue endpoint** returns only loan id, tool name, borrower email (or null), due date, days overdue and the idempotency key.
 - **Authorisation** lives in Convex, derived from the verified token. The UI hides buttons for convenience only.
 - **Roles** are stored server side and can only be granted by an internal function run from the command line.
 - **Input validation**: category and condition come from fixed lists, lengths are capped, dates must be real calendar days, not in the past, in order, and at most 60 days long.
@@ -219,7 +226,7 @@ A missing request and one that belongs to someone else give the same "not found"
 
 - Pin the n8n image to an exact version, put n8n behind HTTPS with real authentication (or use n8n Cloud), and run it in queue mode with Postgres rather than the default SQLite.
 - Use a proper secret manager and rotate the shared secret. Support two active secrets during rotation, and move the secret from `$env` into an n8n credential.
-- Verify the webhook signature over the raw request body instead of re-serialising parsed JSON. Add a nonce store so a request cannot be replayed within the time window.
+- Add a nonce store so a request cannot be replayed within the time window.
 - Send real notifications (email or chat) with consent and unsubscribe handling, and send fewer personal details, for example a Convex-hosted link instead of an email address in the payload.
 - Use Clerk webhooks to create and delete user records, rather than creating them on first visit, and keep admin assignment audited.
 - Replace the self-scheduled retries with a durable workflow or work-pool component, add a dead-letter view with a manual "retry" action, and alert on repeated failures.
