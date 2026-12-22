@@ -20,7 +20,10 @@ describe("what each side can do with a loan", () => {
   const late = () => loan("approved", -9, -7);
   const cases: [string, Loan, Loan[], string, string[], string[]][] = [
     // case, the loan, other loans on the tool, its state, lender can, borrower can
-    ["asked for", loan("pending", 1, 2), [], "pending", ["answer"], ["cancel"]],
+    ["asked for", loan("pending", 1, 2), [], "pending", ["approve", "decline"], ["cancel"]],
+    ["asked for, but the dates have gone to someone else", loan("pending", 1, 2), [loan("approved", 2, 3)], "pending", ["decline"], ["cancel"]],
+    ["asked for, but the start date has passed", loan("pending", -1, 2), [], "pending", ["decline"], ["cancel"]],
+    ["asked for, while the tool is late from an earlier loan", loan("pending", 1, 2), [late()], "pending", ["decline"], ["cancel"]],
     ["approved for later", loan("approved", 1, 2), [], "booked", ["cancel"], ["cancel"]],
     ["within its dates", loan("approved", -1, 0), [], "out", ["markReturned", "cancel"], []],
     ["past its end date", loan("approved", -3, -1), [], "overdue", ["markReturned", "cancel"], []],

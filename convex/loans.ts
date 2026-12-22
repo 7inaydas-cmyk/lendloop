@@ -70,10 +70,8 @@ export const respond = mutation({
   args: { loanId: v.id("loans"), decision: v.union(v.literal("approve"), v.literal("decline")) },
   handler: async (ctx, { loanId, decision }) => {
     const loan = await loadOwnedLoan(ctx, loanId);
-    const bookings = await bookingsOf(ctx, loan.toolId);
-    stopIf(refusal("answer", loan, "lender", bookings));
+    stopIf(refusal(decision, loan, "lender", await bookingsOf(ctx, loan.toolId)));
     if (decision === "approve") {
-      stopIf(refusalToBook("approve", loan, bookings));
       await ctx.db.patch(loanId, { status: "approved" });
       await notify(ctx, loanId, "request_approved");
     } else {
@@ -136,8 +134,8 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, side: Side | null) {
   const events = (kind: "notification" | "reminder") =>
     ctx.db.query("automationEvents").withIndex("by_loan_kind", (q) => q.eq("loanId", loan._id).eq("kind", kind)).order("desc");
   const [bookings, owner, borrower, notifications, reminders] = await Promise.all([
-    // Only an approved loan depends on the tool's other bookings.
-    loan.status === "approved" ? bookingsOf(ctx, loan.toolId) : { today: todayIso(), approved: [], returned: [] },
+    // A closed loan no longer depends on the tool's other bookings.
+    loan.status === "approved" || loan.status === "pending" ? bookingsOf(ctx, loan.toolId) : { today: todayIso(), approved: [], returned: [] },
     ctx.db.get(loan.ownerId),
     ctx.db.get(loan.borrowerId),
     events("notification").collect(), // at most four attempts per status change
@@ -152,6 +150,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, side: Side | null) {
     status: loan.status,
     state: loanState(loan, bookings),
     can: allowed(loan, side, bookings),
+    whyNotApprove: loan.status === "pending" && side === "lender" ? refusal("approve", loan, side, bookings) : null,
     lenderName: owner?.name ?? "A neighbour",
     lenderTrusted: owner?.trustedLender ?? false,
     borrowerName: borrower?.name ?? "A neighbour",

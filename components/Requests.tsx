@@ -110,11 +110,11 @@ function IncomingRow({ loan }: { loan: LoanView }) {
         </div>
         <div className="flex items-center gap-2">
           <LoanStatus loan={loan} />
-          {loan.can.answer && (
-            <>
-              <Button disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "approve" }))}>Approve</Button>
-              <Button tone="light" disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "decline" }))}>Decline</Button>
-            </>
+          {loan.can.approve && (
+            <Button disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "approve" }))}>Approve</Button>
+          )}
+          {loan.can.decline && (
+            <Button tone="light" disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "decline" }))}>Decline</Button>
           )}
           {loan.can.confirmHandover && (
             <Button tone="light" disabled={busy} onClick={() => run(() => confirmHandover({ loanId: loan.id }))}>Handed over</Button>
@@ -134,6 +134,7 @@ function IncomingRow({ loan }: { loan: LoanView }) {
         </div>
       </div>
       <WaitingNote loan={loan} forLender />
+      {loan.whyNotApprove && <p className="mt-1 text-sm text-amber-800">{loan.whyNotApprove}</p>}
       <AutomationLine loan={loan} />
       <ErrorNote message={error} />
     </li>

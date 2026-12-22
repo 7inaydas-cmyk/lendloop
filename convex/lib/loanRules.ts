@@ -28,7 +28,7 @@ export type Bookings = {
  */
 export type LoanState = Exclude<Loan["status"], "approved"> | "booked" | "out" | "overdue" | "waiting" | "handover";
 
-export type Action = "answer" | "markReturned" | "confirmHandover" | "cancel";
+export type Action = "approve" | "decline" | "markReturned" | "confirmHandover" | "cancel";
 export type Side = "lender" | "borrower";
 
 export async function bookingsOf(ctx: QueryCtx, toolId: Id<"tools">): Promise<Bookings> {
@@ -59,8 +59,10 @@ export function refusal(action: Action, loan: Loan, side: Side, bookings: Bookin
   const state = loanState(loan, bookings);
   const notBack = "The tool has not come back from an earlier loan. Mark that one returned first.";
   switch (action) {
-    case "answer":
-      return state === "pending" ? null : "Only pending requests can be answered.";
+    case "approve":
+    case "decline":
+      if (state !== "pending") return "Only pending requests can be answered.";
+      return action === "approve" ? refusalToBook("approve", loan, bookings) : null;
 
     case "markReturned":
       if (loan.status !== "approved") return "Only approved loans can be marked returned.";
@@ -91,7 +93,8 @@ export function refusal(action: Action, loan: Loan, side: Side, bookings: Bookin
 export function allowed(loan: Loan, side: Side | null, bookings: Bookings): Record<Action, boolean> {
   const can = (action: Action) => side !== null && refusal(action, loan, side, bookings) === null;
   return {
-    answer: can("answer"),
+    approve: can("approve"),
+    decline: can("decline"),
     markReturned: can("markReturned"),
     confirmHandover: can("confirmHandover"),
     cancel: can("cancel"),

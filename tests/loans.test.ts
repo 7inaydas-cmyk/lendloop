@@ -54,6 +54,10 @@ describe("requesting a loan", () => {
 
     await expect(carol.mutation(api.loans.request, { toolId, startDate: day(5), endDate: day(7) })).rejects.toThrow(/booked/);
     await expect(alice.mutation(api.loans.respond, { loanId: second, decision: "approve" })).rejects.toThrow(/already covers/);
+    // The lender is told why there is nothing to approve; the borrower is not.
+    const row = async (who: typeof alice, list: typeof api.loans.listMine) => (await who.query(list, {})).find((l) => l.id === second);
+    expect(await row(alice, api.loans.listIncoming)).toMatchObject({ can: { approve: false, decline: true }, whyNotApprove: expect.stringMatching(/already covers/) });
+    expect(await row(carol, api.loans.listMine)).toMatchObject({ can: { cancel: true }, whyNotApprove: null });
     await expect(carol.mutation(api.loans.request, { toolId, startDate: day(7), endDate: day(8) })).resolves.toBeDefined();
   });
 
