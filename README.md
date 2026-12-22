@@ -154,7 +154,7 @@ docker compose restart n8n
 
 The two `update:workflow` commands switch the workflows on, which you can also do with the **Active** toggle in the n8n UI. Leave the error handler off: n8n runs it by itself when one of the others fails. The notification webhook then listens at the production URL in `N8N_WEBHOOK_URL`.
 
-The workflows hold no secrets. They read `$env.LENDLOOP_SHARED_SECRET` and `$env.CONVEX_SITE_URL`, which `docker-compose.yml` passes in. Three flags make that work: `NODE_FUNCTION_ALLOW_BUILTIN=crypto` (the Code nodes use Node's `crypto`), `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (lets nodes read `$env`) and `CODE_ENABLE_STDOUT=true` (prints the mock notification lines to the container log).
+The workflows hold no secrets. They read `$env.LENDLOOP_SHARED_SECRET` and `$env.CONVEX_SITE_URL`, which `docker-compose.yml` passes in. Three flags make that work: `NODE_FUNCTION_ALLOW_BUILTIN=crypto` (the Code nodes use Node's `crypto`), `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (lets nodes read `$env`) and `CODE_ENABLE_STDOUT=true` (prints the mock notification and reminder lines to the container log, except for runs started by hand).
 
 ### 8. Try it
 
@@ -166,7 +166,7 @@ To try the overdue reminder without waiting for a loan to run late, approve a re
 CONVEX_AGENT_MODE=anonymous npx convex run demo:makeNewestLoanOverdue
 ```
 
-Then open workflow 2 in n8n and use **Execute workflow**. The reminder appears in the log, and the loan shows "Reminder sent just now". Running it again the same day sends nothing.
+Then open workflow 2 in n8n and use **Execute workflow**. The loan shows "Reminder sent just now", and running it again the same day sends nothing. n8n prints the log lines of a run started by hand to your browser's developer console (F12). Scheduled runs print to the container log.
 
 ### Tests and checks
 
@@ -241,7 +241,7 @@ A missing request and one that belongs to someone else give the same "not found"
 ## Security and data minimisation
 
 - **Public data**: the public query returns `{ name, category }` and nothing else: no ids, no owner, no description. A test asserts the exact keys. Tools that are out on loan are left out.
-- **Webhook payload** to n8n contains only: event, loan id, tool name, status, dates, and the recipient's email and opaque id. No names, descriptions, Clerk ids or the other party's details.
+- **Webhook payload** to n8n contains only: event and event id, loan id, tool name, status, dates and the recipient's email. No names, descriptions, Clerk ids or the other party's details.
 - **Overdue endpoint** returns only loan id, tool name, borrower email (or null), due date, days overdue and the idempotency key.
 - **Authorisation** lives in Convex, derived from the verified token. The UI hides buttons for convenience only.
 - **Roles** are stored server side and can only be granted by an internal function run from the command line.

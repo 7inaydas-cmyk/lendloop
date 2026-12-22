@@ -36,7 +36,6 @@ export const buildPayload = internalQuery({
       status: loan.status,
       startDate: loan.startDate,
       endDate: loan.endDate,
-      recipientId: recipient._id as string,
       recipientEmail: recipient.email ?? null,
     };
   },

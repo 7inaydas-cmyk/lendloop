@@ -203,7 +203,7 @@ describe("outbound notification webhook", () => {
     const [, init] = fetchMock.mock.calls[0];
     const sent = JSON.parse(init.body);
     expect(Object.keys(sent).sort()).toEqual(
-      ["endDate", "event", "eventId", "loanId", "recipientEmail", "recipientId", "startDate", "status", "toolName"],
+      ["endDate", "event", "eventId", "loanId", "recipientEmail", "startDate", "status", "toolName"],
     );
     expect(init.headers["x-lendloop-signature"]).toBe(
       await signPayload(SECRET, "request-event", init.headers["x-lendloop-timestamp"], init.body),

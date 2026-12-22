@@ -15,7 +15,7 @@ services:
       # Flags the Code nodes need: the crypto module and access to $env
       - NODE_FUNCTION_ALLOW_BUILTIN=crypto
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
-      - CODE_ENABLE_STDOUT=true # shows the mock notification and reminder lines in the container logs
+      - CODE_ENABLE_STDOUT=true # mock notification and reminder lines go to the container log (runs started by hand log to the browser console)
       - GENERIC_TIMEZONE=Europe/London
       - TZ=Europe/London
       - N8N_DIAGNOSTICS_ENABLED=false
