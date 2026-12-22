@@ -15,6 +15,7 @@ import type * as lib_availability from "../lib/availability.js";
 import type * as lib_constants from "../lib/constants.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_hmac from "../lib/hmac.js";
+import type * as lib_notify from "../lib/notify.js";
 import type * as loans from "../loans.js";
 import type * as notifications from "../notifications.js";
 import type * as tools from "../tools.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   "lib/constants": typeof lib_constants;
   "lib/dates": typeof lib_dates;
   "lib/hmac": typeof lib_hmac;
+  "lib/notify": typeof lib_notify;
   loans: typeof loans;
   notifications: typeof notifications;
   tools: typeof tools;

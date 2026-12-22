@@ -1,20 +1,14 @@
 import { ConvexError, v } from "convex/values";
-import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
-
-type NotifyEvent = "request_created" | "request_approved" | "request_declined" | "loan_returned";
+import { notify } from "./lib/notify";
 
 async function approvedLoans(ctx: QueryCtx, toolId: Id<"tools">) {
   const loans = await ctx.db.query("loans").withIndex("by_tool", (q) => q.eq("toolId", toolId)).collect();
   return loans.filter((l) => l.status === "approved");
-}
-
-async function notify(ctx: MutationCtx, loanId: Id<"loans">, event: NotifyEvent) {
-  await ctx.scheduler.runAfter(0, internal.notifications.send, { loanId, event, attempt: 1 });
 }
 
 export const request = mutation({

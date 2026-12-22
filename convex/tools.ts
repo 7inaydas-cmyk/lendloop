@@ -6,6 +6,7 @@ import { getCurrentUser, requireUser } from "./lib/auth";
 import { currentLoan } from "./lib/availability";
 import { CATEGORIES, CONDITIONS } from "./lib/constants";
 import { todayIso } from "./lib/dates";
+import { notify } from "./lib/notify";
 
 const toolFields = {
   name: v.string(),
@@ -109,11 +110,18 @@ export const update = mutation({
   },
 });
 
-async function cancelOpenLoans(ctx: MutationCtx, toolId: Doc<"tools">["_id"]) {
+/**
+ * Cancels requests and bookings that can no longer happen, and tells each
+ * borrower. A loan whose tool is already out stays open, so reminders continue
+ * and the lender can still mark it returned.
+ */
+async function cancelUnstartedLoans(ctx: MutationCtx, toolId: Doc<"tools">["_id"]) {
+  const today = todayIso();
   const loans = await ctx.db.query("loans").withIndex("by_tool", (q) => q.eq("toolId", toolId)).collect();
   for (const loan of loans) {
-    if (loan.status === "pending" || loan.status === "approved") {
+    if (loan.status === "pending" || (loan.status === "approved" && loan.startDate > today)) {
       await ctx.db.patch(loan._id, { status: "cancelled" });
+      await notify(ctx, loan._id, "loan_cancelled");
     }
   }
 }
@@ -130,7 +138,7 @@ export const remove = mutation({
       const out = await currentLoan(ctx, toolId, todayIso());
       if (out) throw new ConvexError("This tool is out on loan. Mark it returned before deleting it.");
     }
-    await cancelOpenLoans(ctx, toolId);
+    await cancelUnstartedLoans(ctx, toolId);
     await ctx.db.delete(toolId);
   },
 });

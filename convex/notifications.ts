@@ -7,11 +7,12 @@ const MAX_ATTEMPTS = 4;
 // Wait before attempt 2, 3 and 4 (seconds).
 const BACKOFF_SECONDS = [5, 30, 120];
 
-const eventValidator = v.union(
+export const eventValidator = v.union(
   v.literal("request_created"),
   v.literal("request_approved"),
   v.literal("request_declined"),
   v.literal("loan_returned"),
+  v.literal("loan_cancelled"), // the listing was removed; tells the borrower
 );
 
 /**
