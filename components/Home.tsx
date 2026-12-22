@@ -51,7 +51,7 @@ function PublicPage() {
         {tools === undefined ? (
           <p className="text-sm text-stone-500">Loading...</p>
         ) : tools.length === 0 ? (
-          <p className="text-sm text-stone-500">Nothing is listed yet.</p>
+          <p className="text-sm text-stone-500">No tools are available right now.</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {tools.map((tool, i) => (

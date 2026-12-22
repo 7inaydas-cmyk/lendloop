@@ -1,9 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { getCurrentUser, requireUser } from "./lib/auth";
-import { currentLoan } from "./lib/availability";
+import { approvedLoans, firstFreeDay, holdsTool, isLate } from "./lib/availability";
 import { CATEGORIES, CONDITIONS } from "./lib/constants";
 import { todayIso } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
@@ -40,7 +40,7 @@ export const listPublic = query({
   handler: async (ctx) => {
     const today = todayIso();
     const approved = await ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", "approved")).collect();
-    const out = new Set(approved.filter((l) => l.startDate <= today).map((l) => l.toolId));
+    const out = new Set(approved.filter((l) => holdsTool(l, today)).map((l) => l.toolId));
     const result: { name: string; category: string }[] = [];
     for await (const tool of ctx.db.query("tools").order("desc")) {
       if (out.has(tool._id)) continue;
@@ -51,10 +51,11 @@ export const listPublic = query({
   },
 });
 
-async function present(ctx: Parameters<typeof currentLoan>[0], tool: Doc<"tools">, me: Doc<"users">) {
+async function present(ctx: QueryCtx, tool: Doc<"tools">, me: Doc<"users">) {
   const today = todayIso();
   const owner = await ctx.db.get(tool.ownerId);
-  const loan = await currentLoan(ctx, tool._id, today);
+  const approved = await approvedLoans(ctx, tool._id);
+  const loan = approved.find((l) => holdsTool(l, today)) ?? null;
   return {
     id: tool._id,
     name: tool.name,
@@ -66,7 +67,9 @@ async function present(ctx: Parameters<typeof currentLoan>[0], tool: Doc<"tools"
     isMine: tool.ownerId === me._id,
     available: loan === null,
     onLoanUntil: loan ? loan.endDate : null,
-    overdue: loan ? loan.endDate < today : false,
+    overdue: loan ? isLate(loan, today) : false,
+    firstFreeDay: firstFreeDay(approved, today),
+    booked: approved.filter((l) => l.endDate >= today).map(({ startDate, endDate }) => ({ startDate, endDate })),
   };
 }
 
@@ -118,11 +121,11 @@ export const update = mutation({
  * and the lender can still mark it returned.
  */
 async function cancelUnstartedLoans(ctx: MutationCtx, toolId: Doc<"tools">["_id"]) {
-  const out = await currentLoan(ctx, toolId, todayIso());
+  const out = (await approvedLoans(ctx, toolId)).find((l) => holdsTool(l, todayIso()));
   const loans = await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", toolId)).collect();
   for (const loan of loans) {
     if (loan.status === "pending" || (loan.status === "approved" && loan._id !== out?._id)) {
-      await ctx.db.patch(loan._id, { status: "cancelled" });
+      await ctx.db.patch(loan._id, { status: "cancelled", awaitingHandover: undefined });
       await notify(ctx, loan._id, "loan_cancelled");
     }
   }
@@ -137,8 +140,7 @@ export const remove = mutation({
     const isOwner = tool.ownerId === me._id;
     if (!isOwner && me.role !== "admin") throw new ConvexError("You can only delete your own listings.");
     if (isOwner && me.role !== "admin") {
-      const out = await currentLoan(ctx, toolId, todayIso());
-      if (out) throw new ConvexError("This tool is out on loan. Mark it returned before deleting it.");
+      if ((await approvedLoans(ctx, toolId)).some((l) => holdsTool(l, todayIso()))) throw new ConvexError("This tool is out on loan. Mark it returned before deleting it.");
     }
     await cancelUnstartedLoans(ctx, toolId);
     await ctx.db.delete(toolId);

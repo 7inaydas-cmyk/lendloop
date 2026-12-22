@@ -53,17 +53,11 @@ describe("a booking queued behind a tool that has not come back", () => {
     expect((await carol.query(api.loans.listMine, {}))[0].waiting).toBe(false);
   });
 
-  it("is cancelled, and the borrower told, if its dates have passed when the tool comes back", async () => {
-    const { alice, carol, first } = await queue();
-    await alice.mutation(api.loans.markReturned, { loanId: first });
-    expect((await carol.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "cancelled", overdue: false });
-  });
-
-  it("stays booked if it still has days left when the tool comes back", async () => {
-    const { t, alice, carol, first, later } = await queue();
-    await t.run((ctx) => ctx.db.patch(later, { endDate: day(0) }));
-    await alice.mutation(api.loans.markReturned, { loanId: first });
-    expect((await carol.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", waiting: false });
+  it("can be cancelled by its borrower, who never had the tool", async () => {
+    const { carol, later } = await queue();
+    expect((await carol.query(api.loans.listMine, {}))[0].borrowerCanCancel).toBe(true);
+    await carol.mutation(api.loans.cancel, { loanId: later });
+    expect((await carol.query(api.loans.listMine, {}))[0].status).toBe("cancelled");
   });
 
   it("is cancelled when the listing is removed, while the loan that is out stays open", async () => {
@@ -72,5 +66,69 @@ describe("a booking queued behind a tool that has not come back", () => {
     await alice.mutation(api.tools.remove, { toolId });
     const status = await t.run(async (ctx) => [(await ctx.db.get(first))!.status, (await ctx.db.get(later))!.status]);
     expect(status).toEqual(["approved", "cancelled"]);
+  });
+});
+
+// The tool is free again, but only the lender knows whether the next borrower got it.
+describe("a booking that had begun before the tool came back", () => {
+  const releases = {
+    returned: (q: Awaited<ReturnType<typeof queue>>) => q.alice.mutation(api.loans.markReturned, { loanId: q.first }),
+    cancelled: (q: Awaited<ReturnType<typeof queue>>) => q.alice.mutation(api.loans.cancel, { loanId: q.first }),
+  };
+
+  for (const [how, release] of Object.entries(releases)) {
+    it(`stays open and unreminded until the lender decides, when the earlier loan is ${how}`, async () => {
+      const q = await queue();
+      await release(q);
+      expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({
+        status: "approved", awaitingHandover: true, waiting: false, overdue: false, borrowerCanCancel: true,
+      });
+      expect(await q.t.query(internal.automation.overdueLoans, {})).toEqual([]);
+      expect((await q.carol.query(api.tools.listAll, {}))[0]).toMatchObject({ available: true, overdue: false });
+      expect(await q.t.query(api.tools.listPublic, {})).toHaveLength(1);
+    });
+  }
+
+  it("is an ordinary loan, chased and returned as usual, once the lender confirms the handover", async () => {
+    const q = await queue();
+    await releases.returned(q);
+    await expect(q.carol.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/not found/);
+    await q.alice.mutation(api.loans.confirmHandover, { loanId: q.later });
+    expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({ awaitingHandover: false, overdue: true, borrowerCanCancel: false });
+    expect((await q.t.query(internal.automation.overdueLoans, {})).map((l) => l.loanId)).toEqual([q.later]);
+    await q.alice.mutation(api.loans.markReturned, { loanId: q.later });
+    expect((await q.carol.query(api.loans.listMine, {}))[0].status).toBe("returned");
+  });
+
+  it("can be closed by the lender when it was never handed over", async () => {
+    const q = await queue();
+    await releases.returned(q);
+    await q.alice.mutation(api.loans.cancel, { loanId: q.later });
+    expect((await q.carol.query(api.loans.listMine, {}))[0].status).toBe("cancelled");
+  });
+
+  it("does not hold up approvals for other days", async () => {
+    const q = await queue();
+    await releases.returned(q);
+    const loanId = await q.bob.mutation(api.loans.request, { toolId: q.toolId, startDate: day(0), endDate: day(1) });
+    await q.alice.mutation(api.loans.respond, { loanId, decision: "approve" });
+    expect((await q.bob.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", waiting: false });
+  });
+
+  it("applies to every booking in the queue, and each waits for the one before it", async () => {
+    const q = await queue();
+    const dave = q.as("dave");
+    await dave.mutation(api.users.store, {});
+    const last = await q.t.run(async (ctx) => {
+      const { toolId, toolName, ownerId, status } = (await ctx.db.get(q.later))!;
+      const daveUser = (await ctx.db.query("users").collect()).find((u) => u.clerkId === "dave")!;
+      await ctx.db.patch(q.later, { startDate: day(-4), endDate: day(-3) });
+      return await ctx.db.insert("loans", { toolId, toolName, ownerId, status, borrowerId: daveUser._id, startDate: day(-2), endDate: day(-1) });
+    });
+    await releases.returned(q);
+    expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ awaitingHandover: true, overdue: false });
+    await q.alice.mutation(api.loans.confirmHandover, { loanId: q.later });
+    expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ waiting: true, overdue: false });
+    await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: last })).rejects.toThrow(/has not come back/);
   });
 });

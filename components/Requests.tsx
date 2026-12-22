@@ -15,7 +15,7 @@ const statusTone = { pending: "amber", approved: "green", declined: "red", retur
 
 export function LoanStatus({ loan }: { loan: LoanView }) {
   if (loan.overdue) return <Badge tone="red">Overdue</Badge>;
-  if (loan.waiting) return <Badge tone="amber">Waiting</Badge>;
+  if (loan.waiting || loan.awaitingHandover) return <Badge tone="amber">Waiting</Badge>;
   return <Badge tone={statusTone[loan.status]}>{loan.status}</Badge>;
 }
 
@@ -29,9 +29,15 @@ export function AutomationLine({ loan }: { loan: LoanView }) {
   return <p className="mt-1 text-xs text-stone-500">{parts.join(" · ")}</p>;
 }
 
-export function WaitingNote({ loan }: { loan: LoanView }) {
-  if (!loan.waiting) return null;
-  return <p className="mt-1 text-sm text-amber-800">The tool has not come back from an earlier loan yet.</p>;
+/** Why a booking is held up. Lenders are asked to settle it; others are told. */
+export function WaitingNote({ loan, forLender = false }: { loan: LoanView; forLender?: boolean }) {
+  if (!loan.waiting && !loan.awaitingHandover) return null;
+  const text = loan.waiting
+    ? "The tool has not come back from an earlier loan yet."
+    : forLender
+      ? `The tool came back late. Does ${loan.borrowerName} have it now?`
+      : "The tool came back late. The lender has not said it was handed over.";
+  return <p className="mt-1 text-sm text-amber-800">{text}</p>;
 }
 
 export function LoanDates({ loan }: { loan: LoanView }) {
@@ -64,7 +70,7 @@ function OwnRow({ loan }: { loan: LoanView }) {
           {loan.status === "pending" && (
             <Button tone="light" disabled={busy} onClick={() => run(() => cancel({ loanId: loan.id }))}>Cancel request</Button>
           )}
-          {loan.status === "approved" && !loan.started && (
+          {loan.status === "approved" && loan.borrowerCanCancel && (
             <ConfirmButton tone="light" label="Cancel booking" question="Cancel this booking?" confirmLabel="Yes, cancel" disabled={busy} onConfirm={() => run(() => cancel({ loanId: loan.id }))} />
           )}
         </div>
@@ -90,6 +96,7 @@ export function IncomingRequests() {
 function IncomingRow({ loan }: { loan: LoanView }) {
   const respond = useMutation(api.loans.respond);
   const markReturned = useMutation(api.loans.markReturned);
+  const confirmHandover = useMutation(api.loans.confirmHandover);
   const cancel = useMutation(api.loans.cancel);
   const { run, error, busy } = useAction();
   return (
@@ -109,7 +116,10 @@ function IncomingRow({ loan }: { loan: LoanView }) {
           )}
           {loan.status === "approved" && (
             <>
-              {loan.started && !loan.waiting && (
+              {loan.awaitingHandover && !loan.waiting && (
+                <Button tone="light" disabled={busy} onClick={() => run(() => confirmHandover({ loanId: loan.id }))}>Handed over</Button>
+              )}
+              {loan.started && !loan.waiting && !loan.awaitingHandover && (
                 <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
               )}
               <ConfirmButton
@@ -123,7 +133,7 @@ function IncomingRow({ loan }: { loan: LoanView }) {
           )}
         </div>
       </div>
-      <WaitingNote loan={loan} />
+      <WaitingNote loan={loan} forLender />
       <AutomationLine loan={loan} />
       <ErrorNote message={error} />
     </li>

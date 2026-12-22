@@ -4,7 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
-import { approvedLoans, isOverdue, isWaiting } from "./lib/availability";
+import { approvedLoans, borrowerCanCancel, heldUpBy, isLate, isOverdue, isWaiting } from "./lib/availability";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
 import { HISTORY_LIMIT, MAX_OPEN_REQUESTS } from "./lib/constants";
@@ -31,7 +31,7 @@ export const request = mutation({
     validateRange(startDate, endDate, todayIso());
     const booked = await approvedLoans(ctx, toolId);
     // An overdue tool could come back any day, but it is certainly not back today.
-    if (startDate <= todayIso() && booked.some((l) => l.endDate < todayIso())) {
+    if (startDate <= todayIso() && booked.some((l) => isLate(l, todayIso()))) {
       throw new ConvexError("That tool is overdue and has not been returned yet. Choose a later start date.");
     }
     if (booked.some((l) => rangesOverlap(l.startDate, l.endDate, startDate, endDate))) {
@@ -76,7 +76,7 @@ export const respond = mutation({
     if (decision === "approve") {
       if (loan.startDate < todayIso()) throw new ConvexError("The requested start date has already passed. Decline it instead.");
       const booked = await approvedLoans(ctx, loan.toolId);
-      if (booked.some((l) => l.endDate < todayIso())) {
+      if (booked.some((l) => isLate(l, todayIso()))) {
         throw new ConvexError("This tool is overdue. Mark that loan returned before approving another request.");
       }
       if (booked.some((l) => rangesOverlap(l.startDate, l.endDate, loan.startDate, loan.endDate))) {
@@ -91,6 +91,15 @@ export const respond = mutation({
   },
 });
 
+const NOT_BACK = "The tool has not come back from an earlier loan. Mark that one returned first.";
+
+/** Ends an approved loan, and flags the bookings it had held up past their start. */
+async function close(ctx: MutationCtx, loan: Doc<"loans">, status: "returned" | "cancelled") {
+  const heldUp = heldUpBy(loan, await approvedLoans(ctx, loan.toolId), todayIso());
+  await ctx.db.patch(loan._id, { status, awaitingHandover: undefined });
+  for (const booking of heldUp) await ctx.db.patch(booking._id, { awaitingHandover: true });
+}
+
 export const markReturned = mutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, { loanId }) => {
@@ -99,24 +108,26 @@ export const markReturned = mutation({
     if (loan.startDate > todayIso()) {
       throw new ConvexError("This loan has not started yet. Cancel the booking if it will not go ahead.");
     }
-    if (isWaiting(loan, await approvedLoans(ctx, loan.toolId), todayIso())) {
-      throw new ConvexError("The tool has not come back from an earlier loan. Mark that one returned first.");
-    }
-    await ctx.db.patch(loanId, { status: "returned" });
+    if (isWaiting(loan, await approvedLoans(ctx, loan.toolId), todayIso())) throw new ConvexError(NOT_BACK);
+    await close(ctx, loan, "returned");
     await notify(ctx, loanId, "loan_returned");
-    // A booking whose dates went by while it waited cannot happen any more.
-    const today = todayIso();
-    for (const missed of await approvedLoans(ctx, loan.toolId)) {
-      if (missed.endDate >= today) continue;
-      await ctx.db.patch(missed._id, { status: "cancelled" });
-      await notify(ctx, missed._id, "loan_cancelled");
-    }
+  },
+});
+
+/** The tool came back late, and the lender says this borrower has it now. */
+export const confirmHandover = mutation({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
+    const loan = await loadOwnedLoan(ctx, loanId);
+    if (loan.status !== "approved" || !loan.awaitingHandover) throw new ConvexError("This booking is not waiting for a handover.");
+    if (isWaiting(loan, await approvedLoans(ctx, loan.toolId), todayIso())) throw new ConvexError(NOT_BACK);
+    await ctx.db.patch(loanId, { awaitingHandover: undefined });
   },
 });
 
 /**
- * The borrower can withdraw a pending request, or a booking before its start
- * date. The lender can cancel a booking when the tool was not handed over.
+ * The borrower can withdraw a pending request, or a booking until the tool may
+ * be with them. The lender can cancel a booking that was not handed over.
  */
 export const cancel = mutation({
   args: { loanId: v.id("loans") },
@@ -128,11 +139,11 @@ export const cancel = mutation({
       throw new ConvexError("This request is closed and cannot be cancelled.");
     }
     const byBorrower = loan.borrowerId === me._id;
-    if (byBorrower && loan.status === "approved" && loan.startDate <= todayIso()) {
+    if (byBorrower && !borrowerCanCancel(loan, await approvedLoans(ctx, loan.toolId), todayIso())) {
       throw new ConvexError("You can only cancel a booking before its start date. Ask the lender to cancel it.");
     }
     if (!byBorrower && loan.status === "pending") throw new ConvexError("Decline a pending request instead.");
-    await ctx.db.patch(loanId, { status: "cancelled" });
+    await close(ctx, loan, "cancelled");
     await notify(ctx, loanId, byBorrower ? "request_withdrawn" : "loan_cancelled");
   },
 });
@@ -165,6 +176,8 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     started: loan.startDate <= today,
     overdue: isOverdue(loan, approved, today),
     waiting: isWaiting(loan, approved, today),
+    awaitingHandover: loan.status === "approved" && !!loan.awaitingHandover,
+    borrowerCanCancel: borrowerCanCancel(loan, approved, today),
     lenderName: owner?.name ?? "A neighbour",
     lenderTrusted: owner?.trustedLender ?? false,
     borrowerName: borrower?.name ?? "A neighbour",

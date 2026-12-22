@@ -42,3 +42,18 @@ describe("listing limits", () => {
     }
   });
 });
+
+describe("booked dates", () => {
+  it("shows signed-in neighbours which dates are taken, and the first free day", async () => {
+    const s = setup();
+    const [alice, bob] = await people(s, "alice", "bob");
+    const toolId = await alice.mutation(api.tools.create, toolInput);
+    for (const [from, to] of [[0, 1], [2, 3], [6, 7]]) {
+      const loanId = await bob.mutation(api.loans.request, { toolId, startDate: day(from), endDate: day(to) });
+      await alice.mutation(api.loans.respond, { loanId, decision: "approve" });
+    }
+    const [tool] = await bob.query(api.tools.listAll, {});
+    expect(tool.firstFreeDay).toBe(day(4));
+    expect(tool.booked).toEqual([[0, 1], [2, 3], [6, 7]].map(([from, to]) => ({ startDate: day(from), endDate: day(to) })));
+  });
+});

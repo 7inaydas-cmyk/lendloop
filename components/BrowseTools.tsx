@@ -7,7 +7,6 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORIES } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
 import { useToday } from "@/lib/useToday";
-import { addDays } from "@/convex/lib/dates";
 import { formatDay } from "@/lib/format";
 import { ConfirmButton } from "./ConfirmButton";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge, inputClass } from "./ui";
@@ -54,7 +53,8 @@ export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
               {requesting === tool.id && (
                 <RequestForm
                   toolId={tool.id}
-                  firstDay={tool.available ? day : addDays(tool.overdue ? day : tool.onLoanUntil!, 1)}
+                  firstDay={tool.firstFreeDay}
+                  booked={tool.booked}
                   onDone={() => { setRequesting(null); setRequested(tool.id); }}
                 />
               )}
@@ -78,7 +78,9 @@ function AdminRemove({ toolId }: { toolId: Id<"tools"> }) {
   );
 }
 
-function RequestForm({ toolId, firstDay, onDone }: { toolId: Id<"tools">; firstDay: string; onDone: () => void }) {
+type Range = { startDate: string; endDate: string };
+
+function RequestForm({ toolId, firstDay, booked, onDone }: { toolId: Id<"tools">; firstDay: string; booked: Range[]; onDone: () => void }) {
   const request = useMutation(api.loans.request);
   const today = useToday();
   const [start, setStart] = useState(firstDay);
@@ -96,6 +98,9 @@ function RequestForm({ toolId, firstDay, onDone }: { toolId: Id<"tools">; firstD
       <label className="text-sm">From<input type="date" required min={today} className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} /></label>
       <label className="text-sm">To<input type="date" required min={start} className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       <Button type="submit" disabled={busy}>Send request</Button>
+      {booked.length > 0 && (
+        <p className="w-full text-sm text-stone-500">Already booked: {booked.map((b) => `${formatDay(b.startDate)} to ${formatDay(b.endDate)}`).join(", ")}</p>
+      )}
       <ErrorNote message={error} />
     </form>
   );

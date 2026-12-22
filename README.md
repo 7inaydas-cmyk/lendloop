@@ -155,7 +155,15 @@ The workflows hold no secrets. They read `$env.LENDLOOP_SHARED_SECRET` and `$env
 
 ### 8. Try it
 
-Sign in as two different people (two browsers, one normal and one private window, or `localhost` and `127.0.0.1`). Person A lists a tool, person B requests it, and A approves. Watch the n8n **Executions** list and `docker compose logs -f n8n` for the logged notification. To exercise the reminder path without waiting, open workflow 2 and use **Execute workflow**, after making an approved loan overdue.
+Sign in as two different people (two browsers, one normal and one private window, or `localhost` and `127.0.0.1`). Person A lists a tool, person B requests it, and A approves. Watch the n8n **Executions** list and `docker compose logs -f n8n` for the logged notification.
+
+To try the overdue reminder without waiting for a loan to run late, approve a request and then make that loan two days overdue from the command line:
+
+```bash
+CONVEX_AGENT_MODE=anonymous npx convex run demo:makeNewestLoanOverdue
+```
+
+Then open workflow 2 in n8n and use **Execute workflow**. The reminder appears in the log, and the loan shows "Reminder sent just now". Running it again the same day sends nothing.
 
 ### Tests and checks
 
@@ -180,7 +188,7 @@ npm run build        # needs a Clerk publishable key; any well-formed test key i
 | `N8N_ENCRYPTION_KEY` | n8n env | Encrypts credentials stored in n8n. |
 | `NODE_FUNCTION_ALLOW_BUILTIN`, `N8N_BLOCK_ENV_ACCESS_IN_NODE`, `CODE_ENABLE_STDOUT` | n8n env | Let Code nodes use `crypto`, read `$env` and log to stdout (already set in `docker-compose.yml`). |
 
-`.env.example` lists all of them with placeholder values. Real values are never committed.
+`.env.example` lists the ones you set, with placeholder values. Real values are never committed.
 
 ## Access rules
 
@@ -191,15 +199,16 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 | Create a listing | Any signed-in user. The owner is always the caller. |
 | Edit a listing | Owner only (admins included; they remove, they do not rewrite). |
 | Delete a listing | Owner (not while it is out on loan), or an admin. Pending requests and future bookings are cancelled and the borrowers told. |
-| Cancel a request or booking | The borrower: while pending, or an approved booking before its start date. The lender is told. The tool's owner: an approved booking that was not handed over, after a confirmation. The borrower is told. |
+| Cancel a request or booking | The borrower: while pending, before the start date, or while the tool has not reached them because it came back late. The lender is told. The tool's owner: an approved booking that was not handed over, after a confirmation. The borrower is told. |
 | Request a loan | Signed in, not your own tool, valid dates, no overlap with an approved loan, and fewer than ten open (pending or approved) requests and loans. While the tool is overdue, the start date must be after today. |
 | Approve or decline | The tool's owner only, for pending requests. Approval re-checks overlap and is refused while the tool is overdue. |
 | Mark returned | The tool's owner only, for approved loans that have started and are not waiting. |
+| Confirm a handover | The tool's owner only, for a booking that had begun before the tool came back. |
 | See requests | Borrowers see their own requests, owners see requests on their tools. |
 | All loans, people list, automation log, Trusted Lender | Admin only. |
 | Set a role | Internal mutation, run from the command line only. |
 
-**Queued bookings.** While a tool has not come back from a loan that is past its end date, later approved loans on it are *waiting*: they are never overdue, get no reminders, and both sides are told the tool has not come back yet. When it is marked returned, a waiting booking whose dates have already passed is cancelled and its borrower told; one with days left simply goes ahead. The rule lives in `convex/lib/availability.ts`, which the reminder query, the loan view and availability all use.
+**Queued bookings.** While a tool has not come back from a loan that is past its end date, later approved loans on it are *waiting*: they are never overdue, get no reminders, and both sides are told the tool has not come back yet. When the earlier loan is closed, a booking that had already begun is not assumed to have gone ahead: only the lender knows. It stays open, with no reminders, until the lender presses **Handed over** (it is then an ordinary loan) or cancels it. A booking that had not begun simply goes ahead. The rules live in `convex/lib/availability.ts`, which the reminder query, the loan view and availability all use.
 
 Loan lists always show every pending and approved loan; closed ones are limited to the latest 100.
 
@@ -240,7 +249,7 @@ A missing request and one that belongs to someone else give the same "not found"
 
 ## What I would change for production
 
-- Pin the n8n image to an exact version, put n8n behind HTTPS with real authentication (or use n8n Cloud), and run it in queue mode with Postgres rather than the default SQLite.
+- Put n8n behind HTTPS with real authentication (or use n8n Cloud), and run it in queue mode with Postgres rather than the default SQLite.
 - Use a proper secret manager and rotate the shared secret. Support two active secrets during rotation, and move the secret from `$env` into an n8n credential.
 - Add a nonce store so a request cannot be replayed within the time window.
 - Send real notifications (email or chat) with consent and unsubscribe handling, and send fewer personal details, for example a Convex-hosted link instead of an email address in the payload.
@@ -251,4 +260,4 @@ A missing request and one that belongs to someone else give the same "not found"
 
 ## Notes on n8n versions
 
-The workflows were exercised against n8n 1.123. On n8n 2.x, Code nodes run in task runners by default; if `require('crypto')` or `$env` is blocked there, set `NODE_FUNCTION_ALLOW_BUILTIN=crypto` on the task runner as well, or run with `N8N_RUNNERS_ENABLED=false`. Pin the image tag you have tested.
+The workflows were exercised against n8n 1.123. On n8n 2.x, Code nodes run in task runners by default; if `require('crypto')` or `$env` is blocked there, set `NODE_FUNCTION_ALLOW_BUILTIN=crypto` on the task runner as well, or run with `N8N_RUNNERS_ENABLED=false`. `docker-compose.yml` pins the tested version.

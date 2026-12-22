@@ -40,6 +40,9 @@ export default defineSchema({
     startDate: v.string(),
     endDate: v.string(),
     status: loanStatusValidator,
+    // The tool came back after this booking had begun. Set until the lender
+    // confirms the handover or cancels.
+    awaitingHandover: v.optional(v.boolean()),
   })
     .index("by_tool_status", ["toolId", "status"])
     .index("by_owner", ["ownerId"])
