@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { approvedLoans } from "./lib/availability";
 import { addDays, todayIso } from "./lib/dates";
 
 /**
@@ -9,10 +10,13 @@ import { addDays, todayIso } from "./lib/dates";
 export const makeNewestLoanOverdue = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const loan = await ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", "approved")).order("desc").first();
-    if (!loan) throw new ConvexError("Approve a request first.");
     const today = todayIso();
-    await ctx.db.patch(loan._id, { startDate: addDays(today, -4), endDate: addDays(today, -2) });
-    return `"${loan.toolName}" is now two days overdue.`;
+    for await (const loan of ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", "approved")).order("desc")) {
+      // Moving one of several bookings would change what the others mean.
+      if (loan.awaitingHandover || (await approvedLoans(ctx, loan.toolId)).length > 1) continue;
+      await ctx.db.patch(loan._id, { startDate: addDays(today, -4), endDate: addDays(today, -2) });
+      return `"${loan.toolName}" is now two days overdue.`;
+    }
+    throw new ConvexError("Approve a request first, for a tool with no other bookings.");
   },
 });

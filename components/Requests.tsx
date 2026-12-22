@@ -35,7 +35,7 @@ export function WaitingNote({ loan, forLender = false }: { loan: LoanView; forLe
   const text = loan.waiting
     ? "The tool has not come back from an earlier loan yet."
     : forLender
-      ? `The tool came back late. Does ${loan.borrowerName} have it now?`
+      ? `The tool came back late. Did ${loan.borrowerName} get it after that?`
       : "The tool came back late. The lender has not said it was handed over.";
   return <p className="mt-1 text-sm text-amber-800">{text}</p>;
 }
@@ -116,10 +116,10 @@ function IncomingRow({ loan }: { loan: LoanView }) {
           )}
           {loan.status === "approved" && (
             <>
-              {loan.awaitingHandover && !loan.waiting && (
+              {loan.canConfirmHandover && (
                 <Button tone="light" disabled={busy} onClick={() => run(() => confirmHandover({ loanId: loan.id }))}>Handed over</Button>
               )}
-              {loan.started && !loan.waiting && !loan.awaitingHandover && (
+              {loan.started && !loan.waiting && (
                 <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
               )}
               <ConfirmButton

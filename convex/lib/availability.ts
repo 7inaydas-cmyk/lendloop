@@ -40,6 +40,17 @@ export function borrowerCanCancel(loan: Loan, approved: Loan[], today: string): 
 }
 
 /**
+ * "Handed over" only makes sense while this borrower could be the one with the
+ * tool: not before it is back, nor once a later booking has started.
+ */
+export function canConfirmHandover(loan: Loan, approved: Loan[], today: string): boolean {
+  return (
+    loan.status === "approved" && !!loan.awaitingHandover && !isWaiting(loan, approved, today) &&
+    !approved.some((l) => l.startDate > loan.startDate && l.startDate <= today && !l.awaitingHandover)
+  );
+}
+
+/**
  * Bookings that had begun while they waited for `released`, and no longer do.
  * Only the lender knows whether those borrowers ever got the tool.
  */

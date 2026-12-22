@@ -4,7 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
-import { approvedLoans, borrowerCanCancel, heldUpBy, isLate, isOverdue, isWaiting } from "./lib/availability";
+import { approvedLoans, borrowerCanCancel, canConfirmHandover, heldUpBy, isLate, isOverdue, isWaiting } from "./lib/availability";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
 import { HISTORY_LIMIT, MAX_OPEN_REQUESTS } from "./lib/constants";
@@ -120,7 +120,11 @@ export const confirmHandover = mutation({
   handler: async (ctx, { loanId }) => {
     const loan = await loadOwnedLoan(ctx, loanId);
     if (loan.status !== "approved" || !loan.awaitingHandover) throw new ConvexError("This booking is not waiting for a handover.");
-    if (isWaiting(loan, await approvedLoans(ctx, loan.toolId), todayIso())) throw new ConvexError(NOT_BACK);
+    const approved = await approvedLoans(ctx, loan.toolId);
+    if (isWaiting(loan, approved, todayIso())) throw new ConvexError(NOT_BACK);
+    if (!canConfirmHandover(loan, approved, todayIso())) {
+      throw new ConvexError("A later booking has started since. Mark this one returned, or cancel it.");
+    }
     await ctx.db.patch(loanId, { awaitingHandover: undefined });
   },
 });
@@ -177,6 +181,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     overdue: isOverdue(loan, approved, today),
     waiting: isWaiting(loan, approved, today),
     awaitingHandover: loan.status === "approved" && !!loan.awaitingHandover,
+    canConfirmHandover: canConfirmHandover(loan, approved, today),
     borrowerCanCancel: borrowerCanCancel(loan, approved, today),
     lenderName: owner?.name ?? "A neighbour",
     lenderTrusted: owner?.trustedLender ?? false,

@@ -140,7 +140,7 @@ export const remove = mutation({
     const isOwner = tool.ownerId === me._id;
     if (!isOwner && me.role !== "admin") throw new ConvexError("You can only delete your own listings.");
     if (isOwner && me.role !== "admin") {
-      if ((await approvedLoans(ctx, toolId)).some((l) => holdsTool(l, todayIso()))) throw new ConvexError("This tool is out on loan. Mark it returned before deleting it.");
+      if ((await approvedLoans(ctx, toolId)).some((l) => holdsTool(l, todayIso()))) throw new ConvexError("This tool is out on loan. Mark it returned first, or cancel the booking if it was not handed over.");
     }
     await cancelUnstartedLoans(ctx, toolId);
     await ctx.db.delete(toolId);

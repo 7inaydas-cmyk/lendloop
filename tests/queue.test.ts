@@ -131,4 +131,26 @@ describe("a booking that had begun before the tool came back", () => {
     expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ waiting: true, overdue: false });
     await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: last })).rejects.toThrow(/has not come back/);
   });
+
+  it("cannot be confirmed late, once someone else has the tool, but can still be marked returned", async () => {
+    const q = await queue();
+    await releases.returned(q);
+    const loanId = await q.bob.mutation(api.loans.request, { toolId: q.toolId, startDate: day(0), endDate: day(1) });
+    await q.alice.mutation(api.loans.respond, { loanId, decision: "approve" });
+    await q.t.run((ctx) => ctx.db.patch(loanId, { startDate: day(-1), endDate: day(-1) }));
+    await q.t.run((ctx) => ctx.db.patch(q.later, { startDate: day(-3), endDate: day(-2) }));
+    const held = (await q.alice.query(api.loans.listIncoming, {})).find((l) => l.id === q.later)!;
+    expect(held).toMatchObject({ awaitingHandover: true, canConfirmHandover: false });
+    await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/later booking has started/);
+    await q.alice.mutation(api.loans.markReturned, { loanId: q.later });
+    // Bob, who has it now, is still chased.
+    expect((await q.t.query(internal.automation.overdueLoans, {})).map((l) => l.loanId)).toEqual([loanId]);
+  });
+
+  it("tells an owner deleting the listing that cancelling is an option", async () => {
+    const q = await queue();
+    await q.t.run((ctx) => ctx.db.patch(q.later, { endDate: day(0) }));
+    await releases.returned(q);
+    await expect(q.alice.mutation(api.tools.remove, { toolId: q.toolId })).rejects.toThrow(/cancel the booking if it was not handed over/);
+  });
 });
