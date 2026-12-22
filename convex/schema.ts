@@ -44,6 +44,8 @@ export default defineSchema({
     .index("by_tool_status", ["toolId", "status"])
     .index("by_owner", ["ownerId"])
     .index("by_borrower", ["borrowerId"])
+    .index("by_owner_status", ["ownerId", "status"])
+    .index("by_borrower_status", ["borrowerId", "status"])
     .index("by_status", ["status"]),
 
   // Audit trail of everything the automation layer did or tried to do.

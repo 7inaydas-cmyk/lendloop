@@ -1,12 +1,25 @@
+import type { FilterBuilder } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
 import { approvedLoans, currentLoan, isOverdue, isWaiting } from "./lib/availability";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
+import { HISTORY_LIMIT, MAX_OPEN_REQUESTS } from "./lib/constants";
 import { notify } from "./lib/notify";
+
+const OPEN_STATUSES = ["pending", "approved"] as const;
+
+async function openLoansOfBorrower(ctx: QueryCtx, borrowerId: Id<"users">) {
+  const lists = await Promise.all(
+    OPEN_STATUSES.map((status) =>
+      ctx.db.query("loans").withIndex("by_borrower_status", (q) => q.eq("borrowerId", borrowerId).eq("status", status)).collect(),
+    ),
+  );
+  return lists.flat();
+}
 
 export const request = mutation({
   args: { toolId: v.id("tools"), startDate: v.string(), endDate: v.string() },
@@ -24,9 +37,14 @@ export const request = mutation({
     if (booked.some((l) => rangesOverlap(l.startDate, l.endDate, startDate, endDate))) {
       throw new ConvexError("That tool is already booked for some of those dates.");
     }
-    const mine = await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).collect();
+    const mine = await openLoansOfBorrower(ctx, me._id);
     if (mine.some((l) => l.toolId === toolId && l.status === "pending" && rangesOverlap(l.startDate, l.endDate, startDate, endDate))) {
       throw new ConvexError("You already have a pending request for those dates.");
+    }
+    if (mine.length >= MAX_OPEN_REQUESTS) {
+      throw new ConvexError(
+        `You already have ${MAX_OPEN_REQUESTS} open requests and loans. Cancel one, or wait until one is closed, before asking again.`,
+      );
     }
     const loanId = await ctx.db.insert("loans", {
       toolId,
@@ -148,13 +166,22 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
   };
 }
 
+const isClosed = (q: FilterBuilder<DataModel["loans"]>) =>
+  q.and(q.neq(q.field("status"), "pending"), q.neq(q.field("status"), "approved"));
+
+/** Every open loan plus the recent closed ones, newest first. */
+async function present(ctx: QueryCtx, open: Doc<"loans">[], history: Doc<"loans">[]) {
+  const loans = [...open, ...history].sort((a, b) => b._creationTime - a._creationTime);
+  return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+}
+
 export const listMine = query({
   args: dayArg,
   handler: async (ctx) => {
     const me = await getCurrentUser(ctx);
     if (!me) return [];
-    const loans = await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).order("desc").take(100);
-    return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+    const history = ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).order("desc").filter(isClosed);
+    return await present(ctx, await openLoansOfBorrower(ctx, me._id), await history.take(HISTORY_LIMIT));
   },
 });
 
@@ -163,8 +190,13 @@ export const listIncoming = query({
   handler: async (ctx) => {
     const me = await getCurrentUser(ctx);
     if (!me) return [];
-    const loans = await ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", me._id)).order("desc").take(100);
-    return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+    const open = await Promise.all(
+      OPEN_STATUSES.map((status) =>
+        ctx.db.query("loans").withIndex("by_owner_status", (q) => q.eq("ownerId", me._id).eq("status", status)).collect(),
+      ),
+    );
+    const history = ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", me._id)).order("desc").filter(isClosed);
+    return await present(ctx, open.flat(), await history.take(HISTORY_LIMIT));
   },
 });
 
@@ -172,7 +204,9 @@ export const listAll = query({
   args: dayArg,
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const loans = await ctx.db.query("loans").order("desc").take(200);
-    return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
+    const open = await Promise.all(
+      OPEN_STATUSES.map((status) => ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", status)).collect()),
+    );
+    return await present(ctx, open.flat(), await ctx.db.query("loans").order("desc").filter(isClosed).take(HISTORY_LIMIT));
   },
 });
