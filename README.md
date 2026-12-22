@@ -7,7 +7,7 @@ Stack: Next.js (App Router) and TypeScript, Tailwind CSS, Clerk for sign-in, Con
 ## What it does
 
 - **Public page**: name, tagline, a read-only list of available tools (name and category only) and a "Sign in to lend or borrow" button wired to Clerk.
-- **Signed in**: list, edit and delete your own tools (name, category, condition, short description); browse all tools with availability and a category filter; request a tool for a date range; approve or decline requests on your own tools; cancel your own pending request; mark a loan returned. Views: All tools, My listings, My requests, Incoming requests.
+- **Signed in**: list, edit and delete your own tools (name, category, condition, short description); browse all tools with availability and a category filter; request a tool for a date range; approve or decline requests on your own tools; cancel your own pending request, or your own booking before it starts; cancel a booking on your tool if you did not hand it over; mark a loan returned. Views: All tools, My listings, My requests, Incoming requests.
 - **Admin** (extra tab): remove any listing, see all loans, mark a lender as Trusted Lender, and see recent automation activity including failures. The badge shows next to the lender in the UI.
 - **Automation**: n8n sends a (mock, logged) notification when a request is created or changes status, including cancellation, and runs a daily overdue reminder. Each loan shows lines such as "Reminder sent 2 days ago".
 
@@ -189,13 +189,17 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 | Create a listing | Any signed-in user. The owner is always the caller. |
 | Edit a listing | Owner only (admins included; they remove, they do not rewrite). |
 | Delete a listing | Owner (not while it is out on loan), or an admin. Pending requests and future bookings are cancelled and the borrowers told. |
-| Cancel a request | The borrower only, while it is pending. The lender is told. |
-| Request a loan | Signed in, not your own tool, valid dates, no overlap with an approved loan. While the tool is overdue, the start date must be after today. |
+| Cancel a request or booking | The borrower: while pending, or an approved booking before its start date. The lender is told. The tool's owner: an approved booking that was not handed over, after a confirmation. The borrower is told. |
+| Request a loan | Signed in, not your own tool, valid dates, no overlap with an approved loan, and fewer than ten open (pending or approved) requests and loans. While the tool is overdue, the start date must be after today. |
 | Approve or decline | The tool's owner only, for pending requests. Approval re-checks overlap and is refused while the tool is overdue. |
-| Mark returned | The tool's owner only, for approved loans. |
+| Mark returned | The tool's owner only, for approved loans that have started and are not waiting. |
 | See requests | Borrowers see their own requests, owners see requests on their tools. |
 | All loans, people list, automation log, Trusted Lender | Admin only. |
 | Set a role | Internal mutation, run from the command line only. |
+
+**Queued bookings.** While a tool has not come back from a loan that is past its end date, later approved loans on it are *waiting*: they are never overdue, get no reminders, and both sides are told the tool has not come back yet. When it is marked returned, a waiting booking whose dates have already passed is cancelled and its borrower told; one with days left simply goes ahead. The rule lives in `convex/lib/availability.ts`, which the reminder query, the loan view and availability all use.
+
+Loan lists always show every pending and approved loan; closed ones are limited to the latest 100.
 
 Removing a listing whose tool is out keeps that loan open, so reminders continue and the lender can still mark it returned.
 
@@ -203,18 +207,18 @@ A missing request and one that belongs to someone else give the same "not found"
 
 ## Integration design
 
-**Request notification (workflow 1).** A mutation that creates or changes a loan schedules `notifications.send`. That action builds a small payload, signs it and POSTs it to the n8n webhook. A Code node in n8n verifies the signature over the raw bytes received (the Webhook node's Raw Body option) and checks the timestamp, then an IF node routes valid calls past the duplicate check to a mock notification (a log line) and answers 200, and invalid ones to a 401. The recipient is the lender for a new or withdrawn request and the borrower for every other change.
+**Request notification (workflow 1).** A mutation that creates or changes a loan schedules `notifications.send`. That action builds a small payload, signs it and POSTs it to the n8n webhook. A Code node in n8n verifies the signature over the raw bytes received (the Webhook node's Raw Body option) and checks the timestamp, then an IF node routes valid calls past the duplicate check to a mock notification (a log line) and answers 200, and invalid ones to a 401. The recipient is the lender when the borrower creates or cancels something, and the borrower for every other change.
 
 **Overdue reminders (workflow 2).** A Schedule Trigger runs daily at 09:00. It calls the signed `GET /n8n/overdue`, logs a reminder for each overdue loan, and POSTs each result (`sent` or `failed`) to the signed `POST /n8n/reminder-status`. A borrower with no email address is reported as `failed` with that reason, and the loan shows "Reminder could not be sent".
 
-**Signing.** Both directions use `HMAC-SHA256(secret, timestamp + "." + body)`, sent as `x-lendloop-signature` (hex) and `x-lendloop-timestamp` (Unix seconds). The receiver rejects anything with a missing or malformed header, a timestamp more than five minutes from its own clock, or a signature that does not match. Convex compares in constant time (`convex/lib/hmac.ts`); n8n uses `crypto.timingSafeEqual`. The secret comes from environment variables on both sides.
+**Signing.** Both directions use `HMAC-SHA256(secret, timestamp + "." + purpose + "." + body)`, sent as `x-lendloop-signature` (hex) and `x-lendloop-timestamp` (Unix seconds). The purpose is a fixed label per destination (`request-event`, `overdue-list`, `reminder-status`, `workflow-failure`), so a message captured on one route is refused at every other. It is not sent; each receiver supplies its own. The receiver rejects anything with a missing or malformed header, a timestamp more than five minutes from its own clock, or a signature that does not match. Convex compares in constant time (`convex/lib/hmac.ts`); n8n uses `crypto.timingSafeEqual`. The secret comes from environment variables on both sides.
 
 **Idempotency.** Convex issues an `idempotencyKey` with each overdue loan (loan id plus the UTC day). A loan already reminded that day is not returned again, so running the workflow twice sends one reminder. `recordReminder` looks the key up on an index in `automationEvents`: a repeat changes nothing, except that a success replaces an earlier failure. Failure reports are keyed by n8n execution id and outbound attempts by loan, event and attempt number. The notification workflow passes each `eventId` through n8n's Remove Duplicates node, which stores what it has seen in the n8n database (up to 10,000), and answers a repeat with 200 without notifying again. The id is stored before the notification step runs, which is acceptable for a mock that only writes a log line; a real sender should record it after a successful send. Likewise, if a reminder is sent but its write-back never reaches Convex, the next run sends it again. It should also pass these keys to the email or chat provider.
 
 **Failure handling.**
 - The HTTP Request nodes have Retry On Fail with four tries and five seconds between them.
 - The two main workflows use the error workflow `LendLoop - Error handler`, which POSTs a signed failure report to Convex. It appears under "Recent automation activity" in the Admin tab, and in n8n's own Executions list.
-- Outbound calls from Convex to n8n are retried with backoff (5 s, 30 s, 2 min) up to four attempts. Every attempt is stored in `automationEvents` as `retrying`, `sent`, `failed` or `skipped`, and a lender or borrower sees "Notification could not be delivered" on the loan if it finally fails.
+- Outbound calls from Convex to n8n are retried with backoff (5 s, 30 s, 2 min) up to four attempts. Every attempt is stored in `automationEvents` as `retrying`, `sent`, `failed` or `skipped`, and a lender or borrower sees "Notification could not be delivered" on the loan if the most recently sent event finally fails.
 
 **Activity on each loan.** Loans show "Reminder sent 2 days ago", taken from `automationEvents`.
 
@@ -229,7 +233,7 @@ A missing request and one that belongs to someone else give the same "not found"
 - **Roles** are stored server side and can only be granted by an internal function run from the command line.
 - **Input validation**: category and condition come from fixed lists, lengths are capped, dates must be real calendar days, not in the past, in order, and at most 60 days long.
 - **Secrets**: the shared secret and encryption key live in environment variables only. The exported workflow JSON contains no secret values, and `.env` files are git-ignored. n8n is bound to `127.0.0.1` in the compose file.
-- **Replay and tampering**: the signed message includes the timestamp and the body, with a five-minute window. Rejections return one generic 401.
+- **Replay and tampering**: the signed message includes the timestamp, the destination and the body, with a five-minute window. Rejections return one generic 401.
 - **User-facing errors** use `ConvexError`, so messages reach the UI without leaking internals.
 
 ## What I would change for production
@@ -240,7 +244,7 @@ A missing request and one that belongs to someone else give the same "not found"
 - Send real notifications (email or chat) with consent and unsubscribe handling, and send fewer personal details, for example a Convex-hosted link instead of an email address in the payload.
 - Use Clerk webhooks to create and delete user records, rather than creating them on first visit, and keep admin assignment audited.
 - Replace the self-scheduled retries with a durable workflow or work-pool component, add a dead-letter view with a manual "retry" action, and alert on repeated failures.
-- Handle time zones per neighbourhood (dates are UTC days now), add pagination to the lists, rate limiting on requests, and a cleanup job for old events.
+- Handle time zones per neighbourhood (dates are UTC days now), add pagination to the lists (open loans and public tools are read in full), rate limiting on requests, and a cleanup job for old events.
 - Add end-to-end browser tests with a Clerk test instance, CI that runs the checks above, and monitoring and log shipping for Convex and n8n.
 
 ## Notes on n8n versions
