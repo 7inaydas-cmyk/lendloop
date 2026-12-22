@@ -153,4 +153,15 @@ describe("a booking that had begun before the tool came back", () => {
     await releases.returned(q);
     await expect(q.alice.mutation(api.tools.remove, { toolId: q.toolId })).rejects.toThrow(/cancel the booking if it was not handed over/);
   });
+
+  it("cannot be confirmed after someone else has had the tool and returned it", async () => {
+    const q = await queue();
+    await releases.returned(q);
+    const loanId = await q.bob.mutation(api.loans.request, { toolId: q.toolId, startDate: day(0), endDate: day(1) });
+    await q.alice.mutation(api.loans.respond, { loanId, decision: "approve" });
+    await q.alice.mutation(api.loans.markReturned, { loanId });
+    const held = (await q.alice.query(api.loans.listIncoming, {})).find((l) => l.id === q.later)!;
+    expect(held).toMatchObject({ awaitingHandover: true, canConfirmHandover: false });
+    await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/later booking has started/);
+  });
 });

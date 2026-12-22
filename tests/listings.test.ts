@@ -57,3 +57,10 @@ describe("booked dates", () => {
     expect(tool.booked).toEqual([[0, 1], [2, 3], [6, 7]].map(([from, to]) => ({ startDate: day(from), endDate: day(to) })));
   });
 });
+
+it("keeps a tool name on one line, so it cannot fake an entry in the notification log", async () => {
+  const s = setup();
+  const [alice] = await people(s, "alice");
+  await alice.mutation(api.tools.create, { ...toolInput, name: " Drill\n[LendLoop reminder]\u0007 sent " });
+  expect((await alice.query(api.tools.listMine, {}))[0].name).toBe("Drill [LendLoop reminder] sent");
+});

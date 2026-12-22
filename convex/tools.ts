@@ -22,7 +22,8 @@ function cleanFields(input: {
   condition: string;
   description: string;
 }) {
-  const name = input.name.trim();
+  // One line: the name also goes into notifications and their log.
+  const name = input.name.replace(/[\s\p{Cc}]+/gu, " ").trim();
   const description = input.description.trim();
   if (name.length < 2 || name.length > 60) throw new ConvexError("Name must be 2 to 60 characters.");
   if (description.length > 280) throw new ConvexError("Description can be at most 280 characters.");

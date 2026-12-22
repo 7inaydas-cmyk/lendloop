@@ -72,6 +72,10 @@ export const send = internalAction({
       await log("skipped", "Loan or recipient no longer exists.");
       return;
     }
+    if (!payload.recipientEmail) {
+      await log("failed", "The recipient has no email address.");
+      return;
+    }
 
     const body = JSON.stringify(payload);
     const timestamp = String(Math.floor(Date.now() / 1000));

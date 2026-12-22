@@ -226,6 +226,22 @@ describe("outbound notification webhook", () => {
     expect(events.map((e) => e.status)).toEqual(["retrying", "retrying", "retrying", "failed"]);
   });
 
+  it("records a failure when the recipient has no email address", async () => {
+    vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.test/webhook/x");
+    const fetchMock = vi.fn().mockImplementation(async () => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const s = setup();
+    const [bob] = await people(s, "bob");
+    const alice = s.t.withIdentity({ subject: "alice", name: "alice" });
+    await alice.mutation(api.users.store, {});
+    const toolId = await alice.mutation(api.tools.create, toolInput);
+    await bob.mutation(api.loans.request, { toolId, startDate: day(1), endDate: day(2) });
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await bob.query(api.loans.listMine, {}))[0].notificationStatus).toBe("failed");
+  });
+
   it("does not trust a 200 from a workflow that failed half way", async () => {
     // Seen with n8n 1.123: it answers 200 when a node fails before Respond to Webhook.
     vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.test/webhook/x");

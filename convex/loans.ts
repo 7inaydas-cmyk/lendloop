@@ -122,7 +122,7 @@ export const confirmHandover = mutation({
     if (loan.status !== "approved" || !loan.awaitingHandover) throw new ConvexError("This booking is not waiting for a handover.");
     const approved = await approvedLoans(ctx, loan.toolId);
     if (isWaiting(loan, approved, todayIso())) throw new ConvexError(NOT_BACK);
-    if (!canConfirmHandover(loan, approved, todayIso())) {
+    if (!(await canConfirmHandover(ctx, loan, approved, todayIso()))) {
       throw new ConvexError("A later booking has started since. Mark this one returned, or cancel it.");
     }
     await ctx.db.patch(loanId, { awaitingHandover: undefined });
@@ -181,7 +181,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     overdue: isOverdue(loan, approved, today),
     waiting: isWaiting(loan, approved, today),
     awaitingHandover: loan.status === "approved" && !!loan.awaitingHandover,
-    canConfirmHandover: canConfirmHandover(loan, approved, today),
+    canConfirmHandover: await canConfirmHandover(ctx, loan, approved, today),
     borrowerCanCancel: borrowerCanCancel(loan, approved, today),
     lenderName: owner?.name ?? "A neighbour",
     lenderTrusted: owner?.trustedLender ?? false,

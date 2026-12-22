@@ -41,13 +41,18 @@ export function borrowerCanCancel(loan: Loan, approved: Loan[], today: string): 
 
 /**
  * "Handed over" only makes sense while this borrower could be the one with the
- * tool: not before it is back, nor once a later booking has started.
+ * tool: not before it is back, nor once a later booking has started, even if
+ * that one is over by now.
  */
-export function canConfirmHandover(loan: Loan, approved: Loan[], today: string): boolean {
-  return (
-    loan.status === "approved" && !!loan.awaitingHandover && !isWaiting(loan, approved, today) &&
-    !approved.some((l) => l.startDate > loan.startDate && l.startDate <= today && !l.awaitingHandover)
-  );
+export async function canConfirmHandover(ctx: QueryCtx, loan: Loan, approved: Loan[], today: string): Promise<boolean> {
+  if (loan.status !== "approved" || !loan.awaitingHandover || isWaiting(loan, approved, today)) return false;
+  if (approved.some((l) => l.startDate > loan.startDate && l.startDate <= today && !l.awaitingHandover)) return false;
+  const laterAndOver = await ctx.db
+    .query("loans")
+    .withIndex("by_tool_status", (q) => q.eq("toolId", loan.toolId).eq("status", "returned"))
+    .filter((q) => q.gt(q.field("startDate"), loan.startDate))
+    .first();
+  return laterAndOver === null;
 }
 
 /**

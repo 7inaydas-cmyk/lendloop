@@ -96,7 +96,7 @@ For a first look you can run Clerk in keyless mode: leave the Clerk keys empty, 
 
 As an alternative to steps 2 and 3, create a **JWT template named `convex`** (Clerk dashboard, JWT templates, Convex), keep the audience `convex` and make sure it includes the `name` and `email` claims. The app asks for that template when the session token has no `convex` audience.
 
-If someone's token has no email, the app tells them so when they are signed in, and the Admin tab shows **No email** next to their name. Sign out and in again after changing the claims.
+If someone's token has no email, the app tells them so when they are signed in, the Admin tab shows **No email** next to their name, and messages to them are recorded as failed. Sign out and in again after changing the claims.
 
 ### 4. Start the app
 
