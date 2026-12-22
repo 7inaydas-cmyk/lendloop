@@ -17,7 +17,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const crypto = require('crypto');\nconst secret = $env.LENDLOOP_SHARED_SECRET;\nif (!secret) throw new Error('LENDLOOP_SHARED_SECRET is not set in the n8n environment');\nconst sign = (timestamp, body) => crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\nconst e = $input.first().json;\nconst detail = (e.workflow?.name || 'unknown workflow') + ' failed at node \"' + (e.execution?.lastNodeExecuted || 'unknown') + '\": ' + (e.execution?.error?.message || 'no message');\nconsole.error('[LendLoop failure] ' + detail);\nconst body = JSON.stringify({ idempotencyKey: 'execution-' + (e.execution?.id || Date.now()), detail });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nreturn [{ json: { body, timestamp, signature: sign(timestamp, body) } }];"
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.LENDLOOP_SHARED_SECRET;\nif (!secret) throw new Error('LENDLOOP_SHARED_SECRET is not set in the n8n environment');\nconst sign = (timestamp, body) => crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\nconst e = $input.first().json;\nconst detail = (e.workflow?.name || 'unknown workflow') + ' failed at node \"' + (e.execution?.lastNodeExecuted || 'unknown') + '\": ' + (e.execution?.error?.message || 'no message');\nconsole.log('[LendLoop failure] ' + detail);\nconst body = JSON.stringify({ idempotencyKey: 'execution-' + (e.execution?.id || Date.now()), detail });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nreturn [{ json: { body, timestamp, signature: sign(timestamp, body) } }];"
       },
       "id": "sign-failure-report",
       "name": "Sign failure report",
