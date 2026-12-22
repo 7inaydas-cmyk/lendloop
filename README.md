@@ -71,15 +71,15 @@ Set the deployment environment variables (in another terminal, with the same `CO
 
 ```bash
 export CONVEX_AGENT_MODE=anonymous
-npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
 npx convex env set LENDLOOP_SHARED_SECRET "$(openssl rand -hex 32)"
 npx convex env set N8N_WEBHOOK_URL http://localhost:5678/webhook/lendloop-request-events
 npx convex env get LENDLOOP_SHARED_SECRET   # copy this into .env for n8n
+npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
 ```
 
 With a Convex cloud deployment, the URLs change: Convex cannot reach `localhost` on your machine, so `N8N_WEBHOOK_URL` must be a public n8n URL (a hosted n8n, n8n Cloud or a tunnel), and `CONVEX_SITE_URL` (in n8n's environment) must be the deployment's `.convex.site` URL, not `.convex.cloud`.
 
-`convex dev` will refuse to push until `CLERK_JWT_ISSUER_DOMAIN` is set, because `convex/auth.config.ts` reads it.
+`convex dev` will refuse to push until `CLERK_JWT_ISSUER_DOMAIN` is set, because `convex/auth.config.ts` reads it. Set it last: the push starts as soon as it is there, and setting another variable during a push can fail.
 
 ### 3. Clerk
 
