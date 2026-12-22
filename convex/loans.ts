@@ -99,6 +99,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     ctx.db.query("automationEvents").withIndex("by_loan", (q) => q.eq("loanId", loan._id)).order("desc").take(20),
   ]);
   const lastReminder = events.find((e) => e.kind === "reminder" && e.status === "sent");
+  const latestReminder = events.find((e) => e.kind === "reminder");
   const lastNotification = events.find((e) => e.kind === "notification");
   const today = todayIso(now);
   return {
@@ -112,6 +113,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     lenderTrusted: owner?.trustedLender ?? false,
     borrowerName: borrower?.name ?? "A neighbour",
     lastReminderAt: lastReminder?._creationTime ?? null,
+    reminderFailed: latestReminder?.status === "failed",
     notificationStatus: lastNotification?.status ?? null,
   };
 }

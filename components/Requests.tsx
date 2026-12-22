@@ -19,6 +19,7 @@ export function LoanStatus({ loan }: { loan: LoanView }) {
 export function AutomationLine({ loan }: { loan: LoanView }) {
   const parts: string[] = [];
   if (loan.lastReminderAt) parts.push(`Reminder sent ${timeAgo(loan.lastReminderAt)}`);
+  if (loan.reminderFailed && loan.status === "approved") parts.push("Reminder could not be sent");
   if (loan.notificationStatus === "failed") parts.push("Notification could not be delivered");
   if (parts.length === 0) return null;
   return <p className="mt-1 text-xs text-stone-500">{parts.join(" · ")}</p>;

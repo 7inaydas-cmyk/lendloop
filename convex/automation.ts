@@ -20,11 +20,10 @@ export const overdueLoans = internalQuery({
       const earlier = await ctx.db.query("automationEvents").withIndex("by_key", (q) => q.eq("idempotencyKey", idempotencyKey)).first();
       if (earlier?.status === "sent") continue;
       const borrower = await ctx.db.get(loan.borrowerId);
-      if (!borrower?.email) continue; // nobody to remind
       result.push({
         loanId: loan._id as string,
         toolName: loan.toolName,
-        borrowerEmail: borrower.email,
+        borrowerEmail: borrower?.email ?? null, // n8n reports these as failed
         endDate: loan.endDate,
         daysOverdue: daysBetween(loan.endDate, today),
         idempotencyKey,

@@ -45,6 +45,21 @@ describe("overdue endpoint", () => {
     ]);
   });
 
+  it("still returns an overdue loan when the borrower has no email", async () => {
+    const { t, bob, loanId } = await overdueScene();
+    await t.run(async (ctx) => {
+      const loan = await ctx.db.get(loanId);
+      await ctx.db.patch(loan!.borrowerId, { email: undefined });
+    });
+    const res = await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("") });
+    const { loans } = await res.json();
+    expect(loans).toMatchObject([{ loanId, borrowerEmail: null }]);
+
+    const body = JSON.stringify({ idempotencyKey: loans[0].idempotencyKey, loanId, status: "failed", detail: "Borrower has no email address" });
+    await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+    expect((await bob.query(api.loans.listMine, {}))[0]).toMatchObject({ reminderFailed: true, lastReminderAt: null });
+  });
+
   it("rejects missing, wrong and expired signatures", async () => {
     const { t } = await overdueScene();
     expect((await t.fetch("/n8n/overdue", { method: "GET" })).status).toBe(401);
