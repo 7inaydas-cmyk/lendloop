@@ -41,7 +41,7 @@ function PublicPage() {
           LendLoop is a tool-lending board for neighbours. List a drill you rarely use, or ask to borrow one for the weekend.
         </p>
         <div className="mt-6">
-          <SignInButton mode="modal">
+          <SignInButton mode="modal" withSignUp>
             <Button>Sign in to lend or borrow</Button>
           </SignInButton>
         </div>
