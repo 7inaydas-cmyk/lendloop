@@ -83,10 +83,18 @@ npx convex env get LENDLOOP_SHARED_SECRET   # copy this into .env for n8n
 For a first look you can run Clerk in keyless mode: leave the Clerk keys empty, run `npm run dev` and Clerk creates a temporary development instance for you. For Convex to accept its tokens you still need the Clerk and Convex connection below, so for the full flow use a normal Clerk application:
 
 1. Create a Clerk application and copy the publishable and secret keys into `.env.local` as `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`.
-2. Connect Clerk to Convex, either of these ways:
-   - Activate Clerk's **Convex integration** in the Clerk dashboard. It sets up the token for you.
-   - Or create a **JWT template named `convex`** (Clerk dashboard, JWT templates, Convex). Keep the audience `convex`.
-3. Copy the **Frontend API URL** (for example `https://your-app.clerk.accounts.dev`) and set it as `CLERK_JWT_ISSUER_DOMAIN` on the Convex deployment (step 2). The `aud` claim must be `convex`, which matches `applicationID` in `convex/auth.config.ts`.
+2. Connect Clerk to Convex by activating Clerk's **Convex integration** in the Clerk dashboard. It only adds the `aud` claim (`convex`) to the session token.
+3. Add the name and email claims. Default session tokens carry neither, and LendLoop needs them to greet people and to send notifications. In the Clerk dashboard open **Sessions**, then **Customize session token**, and save:
+
+   ```json
+   {"name": "{{user.full_name}}", "email": "{{user.primary_email_address}}"}
+   ```
+
+4. Copy the **Frontend API URL** (for example `https://your-app.clerk.accounts.dev`) and set it as `CLERK_JWT_ISSUER_DOMAIN` on the Convex deployment (step 2). The `aud` claim must be `convex`, which matches `applicationID` in `convex/auth.config.ts`.
+
+As an alternative to steps 2 and 3, create a **JWT template named `convex`** (Clerk dashboard, JWT templates, Convex), keep the audience `convex` and make sure it includes the `name` and `email` claims. The app asks for that template when the session token has no `convex` audience.
+
+If someone's token has no email, the app tells them so when they are signed in, and the Admin tab shows **No email** next to their name. Sign out and in again after changing the claims.
 
 ### 4. Start the app
 

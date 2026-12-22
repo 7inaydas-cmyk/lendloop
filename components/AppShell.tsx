@@ -7,7 +7,7 @@ import { MyListings } from "./MyListings";
 import { MyRequests, IncomingRequests } from "./Requests";
 import { AdminPanel } from "./AdminPanel";
 
-export type Me = { id: string; name: string | null; role: "admin" | "user"; trustedLender: boolean };
+export type Me = { id: string; name: string | null; role: "admin" | "user"; trustedLender: boolean; missingEmail: boolean };
 
 const TABS = [
   { id: "browse", label: "All tools" },
@@ -29,6 +29,11 @@ export function AppShell({ me }: { me: Me }) {
         {me.role === "admin" && <Badge tone="amber">Admin</Badge>}
         {me.trustedLender && <TrustedBadge />}
       </p>
+      {me.missingEmail && (
+        <p role="alert" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          We have no email address for you, so notifications and reminders cannot reach you. Please tell your LendLoop administrator.
+        </p>
+      )}
       <nav className="mb-6 flex flex-wrap gap-1 border-b border-stone-200" aria-label="Sections">
         {tabs.map((t) => (
           <button

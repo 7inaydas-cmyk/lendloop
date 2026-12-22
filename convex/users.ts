@@ -42,6 +42,7 @@ export const me = query({
       name: user.name ?? null,
       role: user.role,
       trustedLender: user.trustedLender,
+      missingEmail: !user.email, // nothing can be sent to them
     };
   },
 });
@@ -57,6 +58,7 @@ export const listForAdmin = query({
       name: u.name ?? u.email ?? "Unnamed",
       role: u.role,
       trustedLender: u.trustedLender,
+      missingEmail: !u.email,
     }));
   },
 });

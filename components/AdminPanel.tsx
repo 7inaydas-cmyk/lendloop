@@ -55,12 +55,12 @@ export function AdminPanel() {
   );
 }
 
-function PersonRow({ person }: { person: { id: Id<"users">; name: string; role: "admin" | "user"; trustedLender: boolean } }) {
+function PersonRow({ person }: { person: { id: Id<"users">; name: string; role: "admin" | "user"; trustedLender: boolean; missingEmail: boolean } }) {
   const setTrusted = useMutation(api.users.setTrustedLender);
   const { run, error, busy } = useAction();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-      <span>{person.name} {person.role === "admin" && <Badge tone="amber">Admin</Badge>} {person.trustedLender && <TrustedBadge />}</span>
+      <span>{person.name} {person.role === "admin" && <Badge tone="amber">Admin</Badge>} {person.trustedLender && <TrustedBadge />} {person.missingEmail && <Badge tone="red">No email</Badge>}</span>
       <span>
         <Button tone="light" disabled={busy} onClick={() => run(() => setTrusted({ userId: person.id, trusted: !person.trustedLender }))}>
           {person.trustedLender ? "Remove Trusted Lender" : "Mark Trusted Lender"}
