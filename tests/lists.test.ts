@@ -20,7 +20,8 @@ describe("loan lists", () => {
     const approved = await bob.mutation(api.loans.request, { toolId, startDate: day(4), endDate: day(5) });
     await alice.mutation(api.loans.respond, { loanId: approved, decision: "approve" });
     await t.run(async (ctx) => {
-      const { _id, _creationTime, ...loan } = (await ctx.db.get(pending))!;
+      const { toolId: tool, toolName, ownerId, borrowerId, startDate, endDate } = (await ctx.db.get(pending))!;
+      const loan = { toolId: tool, toolName, ownerId, borrowerId, startDate, endDate };
       for (let i = 0; i < 210; i++) await ctx.db.insert("loans", { ...loan, status: "returned" });
     });
     await t.mutation(internal.users.setRole, { clerkId: "alice", role: "admin" });

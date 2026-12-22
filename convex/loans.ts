@@ -4,7 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
-import { approvedLoans, currentLoan, isOverdue, isWaiting } from "./lib/availability";
+import { approvedLoans, isOverdue, isWaiting } from "./lib/availability";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
 import { HISTORY_LIMIT, MAX_OPEN_REQUESTS } from "./lib/constants";
@@ -141,7 +141,7 @@ export const cancel = mutation({
 function newestNotificationStatus(attempts: Doc<"automationEvents">[]) {
   const queued = (e: Doc<"automationEvents">) => e.queuedAt ?? e._creationTime;
   const sorted = [...attempts].sort((a, b) => queued(a) - queued(b) || a._creationTime - b._creationTime);
-  return sorted.at(-1)?.status ?? null;
+  return sorted[sorted.length - 1]?.status ?? null;
 }
 
 async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {

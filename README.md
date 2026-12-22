@@ -159,7 +159,7 @@ Sign in as two different people (two browsers, one normal and one private window
 
 ```bash
 npm test             # Vitest + convex-test
-npm run typecheck    # tsc --noEmit
+npm run typecheck    # tsc --noEmit, for the app and for convex/
 npm run lint
 npm run build        # needs a Clerk publishable key; any well-formed test key is enough to build
 ```
