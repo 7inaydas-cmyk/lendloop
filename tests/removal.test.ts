@@ -79,12 +79,12 @@ describe("withdrawing a request", () => {
     fetchMock.mockClear();
 
     await expect(carol.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/not found/);
-    await expect(alice.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/not found/);
+    await expect(alice.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/Decline/);
     await bob.mutation(api.loans.cancel, { loanId });
     await settle();
 
     expect((await alice.query(api.loans.listIncoming, {}))[0].status).toBe("cancelled");
     expect(sentEvents()).toMatchObject([{ event: "request_withdrawn", recipientEmail: "alice@example.test" }]);
-    await expect(bob.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/pending/);
+    await expect(bob.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/closed/);
   });
 });

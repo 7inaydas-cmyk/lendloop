@@ -63,6 +63,9 @@ function OwnRow({ loan }: { loan: LoanView }) {
           {loan.status === "pending" && (
             <Button tone="light" disabled={busy} onClick={() => run(() => cancel({ loanId: loan.id }))}>Cancel request</Button>
           )}
+          {loan.status === "approved" && !loan.started && (
+            <Button tone="light" disabled={busy} onClick={() => confirm("Cancel this booking?") && run(() => cancel({ loanId: loan.id }))}>Cancel booking</Button>
+          )}
         </div>
       </div>
       <WaitingNote loan={loan} />
@@ -86,6 +89,7 @@ export function IncomingRequests() {
 function IncomingRow({ loan }: { loan: LoanView }) {
   const respond = useMutation(api.loans.respond);
   const markReturned = useMutation(api.loans.markReturned);
+  const cancel = useMutation(api.loans.cancel);
   const { run, error, busy } = useAction();
   return (
     <li className="rounded-lg border border-stone-200 bg-white p-4">
@@ -103,7 +107,18 @@ function IncomingRow({ loan }: { loan: LoanView }) {
             </>
           )}
           {loan.status === "approved" && (
-            <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
+            <>
+              {loan.started && !loan.waiting && (
+                <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
+              )}
+              <Button
+                tone="danger"
+                disabled={busy}
+                onClick={() => confirm("Cancel this booking? Only do this if you have not handed the tool over.") && run(() => cancel({ loanId: loan.id }))}
+              >
+                Cancel booking
+              </Button>
+            </>
           )}
         </div>
       </div>

@@ -13,7 +13,7 @@ export const eventValidator = v.union(
   v.literal("request_declined"),
   v.literal("loan_returned"),
   v.literal("loan_cancelled"), // cancelled by the lender or by the system; tells the borrower
-  v.literal("request_withdrawn"), // the borrower changed their mind; tells the lender
+  v.literal("request_withdrawn"), // the borrower withdrew; tells the lender
 );
 
 /**

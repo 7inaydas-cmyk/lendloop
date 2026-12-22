@@ -78,6 +78,12 @@ export const markReturned = mutation({
   handler: async (ctx, { loanId }) => {
     const loan = await loadOwnedLoan(ctx, loanId);
     if (loan.status !== "approved") throw new ConvexError("Only approved loans can be marked returned.");
+    if (loan.startDate > todayIso()) {
+      throw new ConvexError("This loan has not started yet. Cancel the booking if it will not go ahead.");
+    }
+    if (isWaiting(loan, await approvedLoans(ctx, loan.toolId), todayIso())) {
+      throw new ConvexError("The tool has not come back from an earlier loan. Mark that one returned first.");
+    }
     await ctx.db.patch(loanId, { status: "returned" });
     await notify(ctx, loanId, "loan_returned");
     // A booking whose dates went by while it waited cannot happen any more.
@@ -90,15 +96,26 @@ export const markReturned = mutation({
   },
 });
 
+/**
+ * The borrower can withdraw a pending request, or a booking before its start
+ * date. The lender can cancel a booking when the tool was not handed over.
+ */
 export const cancel = mutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, { loanId }) => {
     const me = await requireUser(ctx);
     const loan = await ctx.db.get(loanId);
-    if (!loan || loan.borrowerId !== me._id) throw new ConvexError("Request not found.");
-    if (loan.status !== "pending") throw new ConvexError("Only pending requests can be cancelled.");
+    if (!loan || (loan.borrowerId !== me._id && loan.ownerId !== me._id)) throw new ConvexError("Request not found.");
+    if (loan.status !== "pending" && loan.status !== "approved") {
+      throw new ConvexError("This request is closed and cannot be cancelled.");
+    }
+    const byBorrower = loan.borrowerId === me._id;
+    if (byBorrower && loan.status === "approved" && loan.startDate <= todayIso()) {
+      throw new ConvexError("You can only cancel a booking before its start date. Ask the lender to cancel it.");
+    }
+    if (!byBorrower && loan.status === "pending") throw new ConvexError("Decline a pending request instead.");
     await ctx.db.patch(loanId, { status: "cancelled" });
-    await notify(ctx, loanId, "request_withdrawn");
+    await notify(ctx, loanId, byBorrower ? "request_withdrawn" : "loan_cancelled");
   },
 });
 
@@ -119,6 +136,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     startDate: loan.startDate,
     endDate: loan.endDate,
     status: loan.status,
+    started: loan.startDate <= today,
     overdue: isOverdue(loan, approved, today),
     waiting: isWaiting(loan, approved, today),
     lenderName: owner?.name ?? "A neighbour",
