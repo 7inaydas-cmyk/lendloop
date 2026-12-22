@@ -70,3 +70,21 @@ describe("removing a listing", () => {
     expect((await bob.query(api.loans.listMine, {}))[0].status).toBe("returned");
   });
 });
+
+describe("withdrawing a request", () => {
+  it("lets the borrower cancel their own pending request and tells the lender", async () => {
+    const { alice, bob, carol, toolId, settle } = await scene();
+    const loanId = await bob.mutation(api.loans.request, { toolId, startDate: day(3), endDate: day(4) });
+    await settle();
+    fetchMock.mockClear();
+
+    await expect(carol.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/not found/);
+    await expect(alice.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/not found/);
+    await bob.mutation(api.loans.cancel, { loanId });
+    await settle();
+
+    expect((await alice.query(api.loans.listIncoming, {}))[0].status).toBe("cancelled");
+    expect(sentEvents()).toMatchObject([{ event: "request_withdrawn", recipientEmail: "alice@example.test" }]);
+    await expect(bob.mutation(api.loans.cancel, { loanId })).rejects.toThrow(/pending/);
+  });
+});

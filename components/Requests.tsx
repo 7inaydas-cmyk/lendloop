@@ -35,19 +35,31 @@ export function MyRequests() {
   if (loans.length === 0) return <Empty>You have not asked to borrow anything yet.</Empty>;
   return (
     <ul className="space-y-3">
-      {loans.map((loan) => (
-        <li key={loan.id} className="rounded-lg border border-stone-200 bg-white p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="font-medium">{loan.toolName}</h3>
-              <p className="text-sm text-stone-500"><LoanDates loan={loan} /> · from {loan.lenderName} {loan.lenderTrusted && <TrustedBadge />}</p>
-            </div>
-            <LoanStatus loan={loan} />
-          </div>
-          <AutomationLine loan={loan} />
-        </li>
-      ))}
+      {loans.map((loan) => <OwnRow key={loan.id} loan={loan} />)}
     </ul>
+  );
+}
+
+function OwnRow({ loan }: { loan: LoanView }) {
+  const cancel = useMutation(api.loans.cancel);
+  const { run, error, busy } = useAction();
+  return (
+    <li className="rounded-lg border border-stone-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-medium">{loan.toolName}</h3>
+          <p className="text-sm text-stone-500"><LoanDates loan={loan} /> · from {loan.lenderName} {loan.lenderTrusted && <TrustedBadge />}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <LoanStatus loan={loan} />
+          {loan.status === "pending" && (
+            <Button tone="light" disabled={busy} onClick={() => run(() => cancel({ loanId: loan.id }))}>Cancel request</Button>
+          )}
+        </div>
+      </div>
+      <AutomationLine loan={loan} />
+      <ErrorNote message={error} />
+    </li>
   );
 }
 

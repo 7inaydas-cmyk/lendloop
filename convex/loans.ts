@@ -86,6 +86,18 @@ export const markReturned = mutation({
   },
 });
 
+export const cancel = mutation({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
+    const me = await requireUser(ctx);
+    const loan = await ctx.db.get(loanId);
+    if (!loan || loan.borrowerId !== me._id) throw new ConvexError("Request not found.");
+    if (loan.status !== "pending") throw new ConvexError("Only pending requests can be cancelled.");
+    await ctx.db.patch(loanId, { status: "cancelled" });
+    await notify(ctx, loanId, "request_withdrawn");
+  },
+});
+
 async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
   const [owner, borrower, events] = await Promise.all([
     ctx.db.get(loan.ownerId),

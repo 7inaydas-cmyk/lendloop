@@ -13,19 +13,20 @@ export const eventValidator = v.union(
   v.literal("request_declined"),
   v.literal("loan_returned"),
   v.literal("loan_cancelled"), // the listing was removed; tells the borrower
+  v.literal("request_withdrawn"), // the borrower changed their mind; tells the lender
 );
 
 /**
  * Builds the smallest payload n8n needs to notify one person. No names, no
- * descriptions, no Clerk ids. The recipient is the lender for a new request and
- * the borrower for every later status change.
+ * descriptions, no Clerk ids. The recipient is the lender for a new or
+ * withdrawn request and the borrower for every other status change.
  */
 export const buildPayload = internalQuery({
   args: { loanId: v.id("loans"), event: eventValidator },
   handler: async (ctx, { loanId, event }) => {
     const loan = await ctx.db.get(loanId);
     if (!loan) return null;
-    const recipient = await ctx.db.get(event === "request_created" ? loan.ownerId : loan.borrowerId);
+    const recipient = await ctx.db.get(event === "request_created" || event === "request_withdrawn" ? loan.ownerId : loan.borrowerId);
     if (!recipient) return null;
     return {
       eventId: `${loanId}:${event}`,
