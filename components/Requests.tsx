@@ -13,7 +13,9 @@ export type LoanView = FunctionReturnType<typeof api.loans.listMine>[number];
 const statusTone = { pending: "amber", approved: "green", declined: "red", returned: "stone", cancelled: "stone" } as const;
 
 export function LoanStatus({ loan }: { loan: LoanView }) {
-  return loan.overdue ? <Badge tone="red">Overdue</Badge> : <Badge tone={statusTone[loan.status]}>{loan.status}</Badge>;
+  if (loan.overdue) return <Badge tone="red">Overdue</Badge>;
+  if (loan.waiting) return <Badge tone="amber">Waiting</Badge>;
+  return <Badge tone={statusTone[loan.status]}>{loan.status}</Badge>;
 }
 
 /** The bonus line: recent automation activity on the loan. */
@@ -24,6 +26,11 @@ export function AutomationLine({ loan }: { loan: LoanView }) {
   if (loan.notificationStatus === "failed") parts.push("Notification could not be delivered");
   if (parts.length === 0) return null;
   return <p className="mt-1 text-xs text-stone-500">{parts.join(" · ")}</p>;
+}
+
+export function WaitingNote({ loan }: { loan: LoanView }) {
+  if (!loan.waiting) return null;
+  return <p className="mt-1 text-sm text-amber-800">The tool has not come back from an earlier loan yet.</p>;
 }
 
 export function LoanDates({ loan }: { loan: LoanView }) {
@@ -58,6 +65,7 @@ function OwnRow({ loan }: { loan: LoanView }) {
           )}
         </div>
       </div>
+      <WaitingNote loan={loan} />
       <AutomationLine loan={loan} />
       <ErrorNote message={error} />
     </li>
@@ -99,6 +107,7 @@ function IncomingRow({ loan }: { loan: LoanView }) {
           )}
         </div>
       </div>
+      <WaitingNote loan={loan} />
       <AutomationLine loan={loan} />
       <ErrorNote message={error} />
     </li>

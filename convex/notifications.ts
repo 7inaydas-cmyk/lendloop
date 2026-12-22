@@ -12,7 +12,7 @@ export const eventValidator = v.union(
   v.literal("request_approved"),
   v.literal("request_declined"),
   v.literal("loan_returned"),
-  v.literal("loan_cancelled"), // the listing was removed; tells the borrower
+  v.literal("loan_cancelled"), // cancelled by the lender or by the system; tells the borrower
   v.literal("request_withdrawn"), // the borrower changed their mind; tells the lender
 );
 

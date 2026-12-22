@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
-import { approvedLoans } from "./lib/availability";
+import { approvedLoans, currentLoan, isOverdue, isWaiting } from "./lib/availability";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
 import { notify } from "./lib/notify";
@@ -80,6 +80,13 @@ export const markReturned = mutation({
     if (loan.status !== "approved") throw new ConvexError("Only approved loans can be marked returned.");
     await ctx.db.patch(loanId, { status: "returned" });
     await notify(ctx, loanId, "loan_returned");
+    // A booking whose dates went by while it waited cannot happen any more.
+    const today = todayIso();
+    for (const missed of await approvedLoans(ctx, loan.toolId)) {
+      if (missed.endDate >= today) continue;
+      await ctx.db.patch(missed._id, { status: "cancelled" });
+      await notify(ctx, missed._id, "loan_cancelled");
+    }
   },
 });
 
@@ -96,7 +103,8 @@ export const cancel = mutation({
 });
 
 async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
-  const [owner, borrower, events] = await Promise.all([
+  const [approved, owner, borrower, events] = await Promise.all([
+    loan.status === "approved" ? approvedLoans(ctx, loan.toolId) : [],
     ctx.db.get(loan.ownerId),
     ctx.db.get(loan.borrowerId),
     ctx.db.query("automationEvents").withIndex("by_loan", (q) => q.eq("loanId", loan._id)).order("desc").take(20),
@@ -111,7 +119,8 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
     startDate: loan.startDate,
     endDate: loan.endDate,
     status: loan.status,
-    overdue: loan.status === "approved" && loan.endDate < today,
+    overdue: isOverdue(loan, approved, today),
+    waiting: isWaiting(loan, approved, today),
     lenderName: owner?.name ?? "A neighbour",
     lenderTrusted: owner?.trustedLender ?? false,
     borrowerName: borrower?.name ?? "A neighbour",

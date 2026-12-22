@@ -7,7 +7,7 @@ import { useAction } from "@/lib/useAction";
 import { useToday } from "@/lib/useToday";
 import { timeAgo } from "@/lib/format";
 import { Badge, Button, ErrorNote, TrustedBadge } from "./ui";
-import { AutomationLine, LoanDates, LoanStatus } from "./Requests";
+import { AutomationLine, LoanDates, LoanStatus, WaitingNote } from "./Requests";
 
 export function AdminPanel() {
   const loans = useQuery(api.loans.listAll, { day: useToday() });
@@ -31,6 +31,7 @@ export function AdminPanel() {
                 <span><strong>{loan.toolName}</strong> · {loan.lenderName} to {loan.borrowerName} · <LoanDates loan={loan} /></span>
                 <LoanStatus loan={loan} />
               </div>
+              <WaitingNote loan={loan} />
               <AutomationLine loan={loan} />
             </li>
           ))}

@@ -113,14 +113,14 @@ export const update = mutation({
 
 /**
  * Cancels requests and bookings that can no longer happen, and tells each
- * borrower. A loan whose tool is already out stays open, so reminders continue
+ * borrower. The loan that has the tool out stays open, so reminders continue
  * and the lender can still mark it returned.
  */
 async function cancelUnstartedLoans(ctx: MutationCtx, toolId: Doc<"tools">["_id"]) {
-  const today = todayIso();
+  const out = await currentLoan(ctx, toolId, todayIso());
   const loans = await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", toolId)).collect();
   for (const loan of loans) {
-    if (loan.status === "pending" || (loan.status === "approved" && loan.startDate > today)) {
+    if (loan.status === "pending" || (loan.status === "approved" && loan._id !== out?._id)) {
       await ctx.db.patch(loan._id, { status: "cancelled" });
       await notify(ctx, loan._id, "loan_cancelled");
     }
