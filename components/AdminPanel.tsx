@@ -44,7 +44,7 @@ export function AdminPanel() {
           {events?.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-2">
               <Badge tone={e.status === "failed" ? "red" : e.status === "sent" ? "green" : "stone"}>{e.status}</Badge>
-              <span>{e.kind.replace("_", " ")}</span>
+              <span>{[(e.event ?? e.kind).replaceAll("_", " "), e.toolName].filter(Boolean).join(" · ")}{e.attempt ? ` (attempt ${e.attempt})` : ""}</span>
               <span className="text-stone-500">{timeAgo(e.at)}{e.detail ? ` · ${e.detail}` : ""}</span>
             </li>
           ))}

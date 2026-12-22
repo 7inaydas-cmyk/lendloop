@@ -58,6 +58,7 @@ export default defineSchema({
     status: v.string(), // sent | retrying | failed | skipped
     loanId: v.optional(v.id("loans")),
     idempotencyKey: v.string(),
+    event: v.optional(v.string()), // notifications: what happened, e.g. request_created
     detail: v.optional(v.string()),
     attempt: v.optional(v.number()),
     queuedAt: v.optional(v.number()), // notifications: when the event was first sent

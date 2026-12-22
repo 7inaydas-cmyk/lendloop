@@ -62,3 +62,17 @@ describe("notification status on a loan", () => {
     expect(await status()).toBe("failed");
   });
 });
+
+describe("admin automation list", () => {
+  it("says which tool, event and attempt an entry is about", async () => {
+    const { t, as, request } = await scene();
+    const admin = as("root");
+    await admin.mutation(api.users.store, {});
+    await t.mutation(internal.users.setRole, { clerkId: "root", role: "admin" });
+    failOnly("request_created");
+    await request();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [latest] = await admin.query(api.automation.recentEvents, {});
+    expect(latest).toMatchObject({ toolName: "Cordless drill", event: "request_created", attempt: 4, status: "failed" });
+  });
+});

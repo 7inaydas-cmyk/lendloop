@@ -54,6 +54,7 @@ export const send = internalAction({
       ctx.runMutation(internal.automation.logNotification, {
         idempotencyKey: `${loanId}:${event}:${attempt}`,
         loanId,
+        event,
         status,
         attempt,
         detail,

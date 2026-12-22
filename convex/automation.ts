@@ -86,6 +86,7 @@ export const logNotification = internalMutation({
   args: {
     idempotencyKey: v.string(),
     loanId: v.id("loans"),
+    event: v.optional(v.string()),
     status: v.string(),
     attempt: v.number(),
     detail: v.optional(v.string()),
@@ -104,12 +105,15 @@ export const recentEvents = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const events = await ctx.db.query("automationEvents").order("desc").take(30);
-    return events.map((e) => ({
+    return Promise.all(events.map(async (e) => ({
       id: e._id,
       kind: e.kind,
+      event: e.event ?? null,
+      attempt: e.attempt ?? null,
+      toolName: e.loanId ? ((await ctx.db.get(e.loanId))?.toolName ?? null) : null,
       status: e.status,
       detail: e.detail ?? null,
       at: e._creationTime,
-    }));
+    })));
   },
 });
