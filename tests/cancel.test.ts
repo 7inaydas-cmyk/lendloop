@@ -8,7 +8,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("LENDLOOP_SHARED_SECRET", "cancel-secret");
   vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.test/webhook/x");
-  fetchMock.mockReset().mockImplementation(async () => new Response("ok"));
+  fetchMock.mockReset().mockImplementation(async () => Response.json({ ok: true }));
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {

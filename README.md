@@ -203,7 +203,7 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 | Request a loan | Signed in, not your own tool, valid dates, no overlap with an approved loan, and fewer than ten open (pending or approved) requests and loans. While the tool is overdue, the start date must be after today. |
 | Approve or decline | The tool's owner only, for pending requests. Approval re-checks overlap and is refused while the tool is overdue. |
 | Mark returned | The tool's owner only, for approved loans that have started and are not waiting. |
-| Confirm a handover | The tool's owner only, for a booking that had begun before the tool came back. |
+| Confirm a handover | The tool's owner only, for a booking that had begun before the tool came back, and until a later booking starts. |
 | See requests | Borrowers see their own requests, owners see requests on their tools. |
 | All loans, people list, automation log, Trusted Lender | Admin only. |
 | Set a role | Internal mutation, run from the command line only. |
@@ -228,8 +228,8 @@ A missing request and one that belongs to someone else give the same "not found"
 
 **Failure handling.**
 - The HTTP Request nodes have Retry On Fail with four tries and five seconds between them.
-- The two main workflows use the error workflow `LendLoop - Error handler`, which POSTs a signed failure report to Convex. It appears under "Recent automation activity" in the Admin tab, and in n8n's own Executions list.
-- Outbound calls from Convex to n8n are retried with backoff (5 s, 30 s, 2 min) up to four attempts. Every attempt is stored in `automationEvents` as `retrying`, `sent`, `failed` or `skipped`, and a lender or borrower sees "Notification could not be delivered" on the loan if the most recently sent event finally fails.
+- The two main workflows use the error workflow `LendLoop - Error handler`, which POSTs a signed failure report to Convex. It appears under "Recent automation activity" in the Admin tab, and in n8n's own Executions list. n8n runs it only for automatic executions, not for **Execute workflow**. To see it work, add `throw new Error("test");` as the first line of the "Build mock notification" node, save, and request a tool in the app.
+- Outbound calls from Convex to n8n are retried with backoff (5 s, 30 s, 2 min) up to four attempts. A 200 counts as sent only if the body says `{"ok": true}`, because n8n also answers 200 when a workflow fails half way. That case is recorded as failed without a retry, since n8n already has the event id. Every attempt is stored in `automationEvents` as `retrying`, `sent`, `failed` or `skipped`, and a lender or borrower sees "Notification could not be delivered" on the loan if the most recently sent event finally fails.
 
 **Activity on each loan.** Loans show "Reminder sent 2 days ago", taken from `automationEvents`.
 

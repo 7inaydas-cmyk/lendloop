@@ -182,7 +182,7 @@ describe("running the overdue workflow twice", () => {
 describe("outbound notification webhook", () => {
   it("sends a signed minimal payload", async () => {
     vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.test/webhook/x");
-    const fetchMock = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    const fetchMock = vi.fn().mockImplementation(async () => Response.json({ ok: true }));
     vi.stubGlobal("fetch", fetchMock);
     const { t, loanId } = await overdueScene();
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -211,5 +211,20 @@ describe("outbound notification webhook", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     const events = await s.t.run((ctx) => ctx.db.query("automationEvents").collect());
     expect(events.map((e) => e.status)).toEqual(["retrying", "retrying", "retrying", "failed"]);
+  });
+
+  it("does not trust a 200 from a workflow that failed half way", async () => {
+    // Seen with n8n 1.123: it answers 200 when a node fails before Respond to Webhook.
+    vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.test/webhook/x");
+    const fetchMock = vi.fn().mockImplementation(async () => new Response("", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const s = setup();
+    const [alice, bob] = await people(s, "alice", "bob");
+    const toolId = await alice.mutation(api.tools.create, toolInput);
+    await bob.mutation(api.loans.request, { toolId, startDate: day(1), endDate: day(2) });
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1); // n8n has the event, so a retry would only be skipped as a repeat
+    expect((await bob.query(api.loans.listMine, {}))[0].notificationStatus).toBe("failed");
   });
 });

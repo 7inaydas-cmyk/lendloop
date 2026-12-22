@@ -25,7 +25,7 @@ async function scene() {
 /** n8n is down for one event and up for every other. */
 function failOnly(event: string) {
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) =>
-    new Response("", { status: JSON.parse(init.body).event === event ? 503 : 200 })));
+    Response.json({ ok: true }, { status: JSON.parse(init.body).event === event ? 503 : 200 })));
 }
 
 describe("notification status on a loan", () => {

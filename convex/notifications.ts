@@ -76,6 +76,7 @@ export const send = internalAction({
     const body = JSON.stringify(payload);
     const timestamp = String(Math.floor(Date.now() / 1000));
     let failure: string | null = null;
+    let accepted = false;
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -87,7 +88,10 @@ export const send = internalAction({
         body,
         signal: AbortSignal.timeout(10_000),
       });
+      accepted = response.ok;
       if (!response.ok) failure = `n8n answered HTTP ${response.status}`;
+      // n8n also answers 200 when the workflow fails before its Respond node.
+      else if ((await response.json().catch(() => null))?.ok !== true) failure = "n8n accepted the event but its workflow failed";
     } catch (error) {
       failure = error instanceof Error ? error.message : "Network error";
     }
@@ -96,7 +100,8 @@ export const send = internalAction({
       await log("sent");
       return;
     }
-    if (attempt < MAX_ATTEMPTS) {
+    // Once n8n has the event, it would skip a retry as a repeat.
+    if (attempt < MAX_ATTEMPTS && !accepted) {
       await log("retrying", failure);
       await ctx.scheduler.runAfter(BACKOFF_SECONDS[attempt - 1] * 1000, internal.notifications.send, {
         loanId,
@@ -105,7 +110,7 @@ export const send = internalAction({
         queuedAt,
       });
     } else {
-      await log("failed", `${failure} (gave up after ${MAX_ATTEMPTS} attempts)`);
+      await log("failed", accepted ? failure : `${failure} (gave up after ${MAX_ATTEMPTS} attempts)`);
     }
   },
 });
