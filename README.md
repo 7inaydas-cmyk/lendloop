@@ -92,6 +92,8 @@ For a first look you can run Clerk in keyless mode: leave the Clerk keys empty, 
    {"name": "{{user.full_name}}", "email": "{{user.primary_email_address}}"}
    ```
 
+   People who sign up with only an email address have no name, and show as "A neighbour". To collect names, open **User & authentication** and, under **User model**, let people set their first and last name.
+
 4. Copy the **Frontend API URL** (for example `https://your-app.clerk.accounts.dev`) and set it as `CLERK_JWT_ISSUER_DOMAIN` on the Convex deployment (step 2). The `aud` claim must be `convex`, which matches `applicationID` in `convex/auth.config.ts`.
 
 As an alternative to steps 2 and 3, create a **JWT template named `convex`** (Clerk dashboard, JWT templates, Convex), keep the audience `convex` and make sure it includes the `name` and `email` claims. The app asks for that template when the session token has no `convex` audience.
@@ -212,7 +214,7 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 
 Loan lists always show every pending and approved loan; closed ones are limited to the latest 100.
 
-Removing a listing whose tool is out keeps that loan open, so reminders continue and the lender can still mark it returned.
+Removing a listing whose tool is out keeps that loan open, so reminders continue and the lender can still mark it returned. A booking waiting for a handover answer stays open too.
 
 A missing request and one that belongs to someone else give the same "not found" error, so ids cannot be probed.
 
@@ -229,7 +231,7 @@ A missing request and one that belongs to someone else give the same "not found"
 **Failure handling.**
 - The HTTP Request nodes have Retry On Fail with four tries and five seconds between them.
 - The two main workflows use the error workflow `LendLoop - Error handler`, which POSTs a signed failure report to Convex. It appears under "Recent automation activity" in the Admin tab, and in n8n's own Executions list. n8n runs it only for automatic executions, not for **Execute workflow**. To see it work, add `throw new Error("test");` as the first line of the "Build mock notification" node, save, and request a tool in the app.
-- Outbound calls from Convex to n8n are retried with backoff (5 s, 30 s, 2 min) up to four attempts. A 200 counts as sent only if the body says `{"ok": true}`, because n8n also answers 200 when a workflow fails half way. That case is recorded as failed without a retry, since n8n has normally stored the event id by then and would skip a repeat. The failure report names the node to fix. Every attempt is stored in `automationEvents` as `retrying`, `sent`, `failed` or `skipped`, and a lender or borrower sees "Notification could not be delivered" on the loan if the most recently sent event finally fails.
+- Outbound calls from Convex to n8n are retried with backoff (5 s, 30 s, 2 min) up to four attempts. A retry that a later change has overtaken, such as "approved" after the booking was cancelled, is dropped. A 200 counts as sent only if the body says `{"ok": true}`, because n8n also answers 200 when a workflow fails half way. That case is recorded as failed without a retry, since n8n has normally stored the event id by then and would skip a repeat. The failure report names the node to fix. Every attempt is stored in `automationEvents` as `retrying`, `sent`, `failed` or `skipped`, and a lender or borrower sees "Notification could not be delivered" on the loan if the most recently sent event finally fails.
 
 **Activity on each loan.** Loans show "Reminder sent 2 days ago", taken from `automationEvents`.
 

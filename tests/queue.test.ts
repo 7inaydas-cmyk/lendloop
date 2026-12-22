@@ -164,4 +164,13 @@ describe("a booking that had begun before the tool came back", () => {
     expect(held).toMatchObject({ awaitingHandover: true, canConfirmHandover: false });
     await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/later booking has started/);
   });
+
+  it("survives the listing being removed, since the borrower may have the tool", async () => {
+    const q = await queue();
+    await releases.returned(q);
+    await q.alice.mutation(api.tools.remove, { toolId: q.toolId });
+    expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", awaitingHandover: true });
+    await q.alice.mutation(api.loans.confirmHandover, { loanId: q.later });
+    expect((await q.t.query(internal.automation.overdueLoans, {})).map((l) => l.loanId)).toEqual([q.later]);
+  });
 });

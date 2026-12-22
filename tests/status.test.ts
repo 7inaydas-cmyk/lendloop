@@ -39,6 +39,19 @@ describe("notification status on a loan", () => {
     expect(await status()).toBe("sent");
   });
 
+  it("drops a retry that a later change has overtaken", async () => {
+    failOnly("request_approved");
+    const { t, alice, request } = await scene();
+    const loanId = await request();
+    await alice.mutation(api.loans.respond, { loanId, decision: "approve" });
+    vi.advanceTimersByTime(0); // the first attempts go out, and n8n is down for the approval
+    await t.finishInProgressScheduledFunctions();
+    await alice.mutation(api.loans.cancel, { loanId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const events = (await t.run((ctx) => ctx.db.query("automationEvents").collect())).filter((e) => e.event === "request_approved");
+    expect(events.map((e) => e.status)).toEqual(["retrying", "skipped"]);
+  });
+
   it("goes by when an event was first sent, not when its attempt finished", async () => {
     const { t, request, status } = await scene();
     const loanId = await request();

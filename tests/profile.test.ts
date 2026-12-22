@@ -17,3 +17,10 @@ describe("a profile with no email address", () => {
     expect(listed.map((u) => u.missingEmail)).toEqual([false, true]);
   });
 });
+
+it("treats an empty name in the token as no name", async () => {
+  const { t } = setup();
+  const client = t.withIdentity({ subject: "nameless", name: "", email: "n@example.test" });
+  await client.mutation(api.users.store, {});
+  expect((await client.query(api.users.me, {}))?.name).toBeNull();
+});

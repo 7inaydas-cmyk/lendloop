@@ -42,6 +42,9 @@ export const buildPayload = internalQuery({
   },
 });
 
+/** A late retry of these is only worth sending while the loan is still in this state. */
+const OVERTAKEN_UNLESS: Record<string, string> = { request_created: "pending", request_approved: "approved" };
+
 /**
  * Scheduled from the mutation that changed the loan. POSTs a signed payload to
  * n8n. On failure it reschedules itself with backoff, and every attempt is
@@ -70,6 +73,10 @@ export const send = internalAction({
     const payload = await ctx.runQuery(internal.notifications.buildPayload, { loanId, event });
     if (!payload) {
       await log("skipped", "Loan or recipient no longer exists.");
+      return;
+    }
+    if (attempt > 1 && (OVERTAKEN_UNLESS[event] ?? payload.status) !== payload.status) {
+      await log("skipped", "Overtaken by a later change to the loan.");
       return;
     }
     if (!payload.recipientEmail) {

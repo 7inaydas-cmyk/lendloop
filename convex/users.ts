@@ -13,8 +13,8 @@ export const store = mutation({
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
       .unique();
-    const name = identity.name ?? identity.nickname ?? undefined;
-    const email = identity.email ?? undefined;
+    const name = identity.name || identity.nickname || undefined;
+    const email = identity.email || undefined;
     if (existing) {
       if (existing.name !== name || existing.email !== email) {
         await ctx.db.patch(existing._id, { name, email });
