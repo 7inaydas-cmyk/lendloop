@@ -33,18 +33,19 @@ function cleanFields(input: {
 
 /**
  * Public. Returns name and category only: no ids, no owner, no description.
- * Tools that are out on loan right now are left out.
+ * Tools that are out on loan right now are left out, before the limit applies.
  */
 export const listPublic = query({
   args: dayArg,
   handler: async (ctx) => {
     const today = todayIso();
-    const tools = await ctx.db.query("tools").order("desc").take(100);
+    const approved = await ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", "approved")).collect();
+    const out = new Set(approved.filter((l) => l.startDate <= today).map((l) => l.toolId));
     const result: { name: string; category: string }[] = [];
-    for (const tool of tools) {
-      if (!(await currentLoan(ctx, tool._id, today))) {
-        result.push({ name: tool.name, category: tool.category });
-      }
+    for await (const tool of ctx.db.query("tools").order("desc")) {
+      if (out.has(tool._id)) continue;
+      result.push({ name: tool.name, category: tool.category });
+      if (result.length === 100) break;
     }
     return result;
   },
@@ -75,7 +76,7 @@ export const listAll = query({
     const me = await getCurrentUser(ctx);
     if (!me) return [];
     const tools = category
-      ? await ctx.db.query("tools").withIndex("by_category", (q) => q.eq("category", category)).take(200)
+      ? await ctx.db.query("tools").withIndex("by_category", (q) => q.eq("category", category)).order("desc").take(200)
       : await ctx.db.query("tools").order("desc").take(200);
     return await Promise.all(tools.map((t) => present(ctx, t, me)));
   },
