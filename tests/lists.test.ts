@@ -48,3 +48,15 @@ describe("loan lists", () => {
     await expect(ask(MAX_OPEN_REQUESTS + 1)).resolves.toBeDefined();
   });
 });
+
+describe("order", () => {
+  it("puts loans that are still open above closed ones, newest first", async () => {
+    const s = setup();
+    const [alice, bob] = await people(s, "alice", "bob");
+    const toolId = await alice.mutation(api.tools.create, toolInput);
+    const ask = (d: number) => bob.mutation(api.loans.request, { toolId, startDate: day(d), endDate: day(d) });
+    const [open1, open2, closed] = [await ask(1), await ask(2), await ask(3)];
+    await alice.mutation(api.loans.respond, { loanId: closed, decision: "decline" });
+    expect((await alice.query(api.loans.listIncoming, {})).map((l) => l.id)).toEqual([open2, open1, closed]);
+  });
+});

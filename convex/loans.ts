@@ -190,9 +190,9 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
 const isClosed = (q: FilterBuilder<DataModel["loans"]>) =>
   q.and(q.neq(q.field("status"), "pending"), q.neq(q.field("status"), "approved"));
 
-/** Every open loan plus the recent closed ones, newest first. */
+/** Every open loan, then the recent closed ones; each newest first. */
 async function present(ctx: QueryCtx, open: Doc<"loans">[], history: Doc<"loans">[]) {
-  const loans = [...open, ...history].sort((a, b) => b._creationTime - a._creationTime);
+  const loans = [...open.sort((a, b) => b._creationTime - a._creationTime), ...history];
   return await Promise.all(loans.map((l) => view(ctx, l, Date.now())));
 }
 
