@@ -1,7 +1,10 @@
 // HMAC-SHA256 signing shared by every integration point. The signed message is
-// `${timestamp}.${body}`, so a captured signature cannot be replayed with a
-// different body or outside the timestamp window. Uses Web Crypto only, so it
-// runs in the Convex runtime, in tests and in Node alike.
+// `${timestamp}.${purpose}.${body}`: a captured signature cannot be replayed with
+// a different body, outside the timestamp window, or at another destination.
+// Uses Web Crypto only, so it runs in the Convex runtime, in tests and in Node.
+
+/** One per destination. The n8n Code nodes use the same labels. */
+export type Purpose = "request-event" | "overdue-list" | "reminder-status" | "workflow-failure";
 
 const encoder = new TextEncoder();
 
@@ -13,6 +16,7 @@ function toHex(buffer: ArrayBuffer): string {
 
 export async function signPayload(
   secret: string,
+  purpose: Purpose,
   timestamp: string,
   body: string,
 ): Promise<string> {
@@ -26,7 +30,7 @@ export async function signPayload(
   const mac = await crypto.subtle.sign(
     "HMAC",
     key,
-    encoder.encode(`${timestamp}.${body}`),
+    encoder.encode(`${timestamp}.${purpose}.${body}`),
   );
   return toHex(mac);
 }
@@ -49,18 +53,19 @@ export type VerifyResult =
 
 export async function verifySignature(args: {
   secret: string | undefined;
+  purpose: Purpose;
   timestamp: string | null | undefined;
   signature: string | null | undefined;
   body: string;
   nowMs: number;
   toleranceSeconds: number;
 }): Promise<VerifyResult> {
-  const { secret, timestamp, signature, body, nowMs, toleranceSeconds } = args;
+  const { secret, purpose, timestamp, signature, body, nowMs, toleranceSeconds } = args;
   if (!secret || !timestamp || !signature) return { ok: false, reason: "missing" };
   if (!/^\d{9,12}$/.test(timestamp)) return { ok: false, reason: "bad_timestamp" };
   const ageSeconds = Math.abs(nowMs / 1000 - Number(timestamp));
   if (ageSeconds > toleranceSeconds) return { ok: false, reason: "expired" };
-  const expected = await signPayload(secret, timestamp, body);
+  const expected = await signPayload(secret, purpose, timestamp, body);
   return constantTimeEqual(expected, signature.toLowerCase())
     ? { ok: true }
     : { ok: false, reason: "bad_signature" };

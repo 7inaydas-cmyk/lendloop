@@ -20,9 +20,9 @@ async function runNode(file: string, name: string, items: Item[], { raw = Buffer
 }
 
 describe("request notification workflow", () => {
-  const verify = (sent: string, signedText = sent) => {
+  const verify = (sent: string, signedText = sent, purpose = "request-event") => {
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = createHmac("sha256", SECRET).update(`${timestamp}.${signedText}`).digest("hex");
+    const signature = createHmac("sha256", SECRET).update(`${timestamp}.${purpose}.${signedText}`).digest("hex");
     const headers = { "x-lendloop-timestamp": timestamp, "x-lendloop-signature": signature };
     return runNode("01-request-notification.json", "Verify signature", [{ json: { headers, body: JSON.parse(sent) } }], { raw: Buffer.from(sent) });
   };
@@ -36,6 +36,12 @@ describe("request notification workflow", () => {
     expect(tampered.json).toMatchObject({ valid: false, payload: null });
   });
 
+  it("rejects a signature made for another destination", async () => {
+    const sent = '{"toolName":"Drill"}';
+    const [{ json }] = await verify(sent, sent, "reminder-status");
+    expect(json).toMatchObject({ valid: false, reason: "bad signature" });
+  });
+
   it("skips an eventId it has already handled, so a Convex retry is harmless", async () => {
     const workflow = JSON.parse(readFileSync("n8n/workflows/01-request-notification.json", "utf8"));
     const skip = workflow.nodes.find((n: { name: string }) => n.name === "Skip repeats");
@@ -44,6 +50,21 @@ describe("request notification workflow", () => {
     // A skipped event still has to be answered with 200.
     const [{ json }] = await runNode("01-request-notification.json", "Build mock notification", [{ json: {} }]);
     expect(json).toEqual({ duplicate: true });
+  });
+});
+
+// Each signing node signs for the destination that will check it.
+describe("signing purposes", () => {
+  const signedFor = (purpose: string, out: Record<string, unknown>, body: string) =>
+    expect(out.signature).toBe(createHmac("sha256", SECRET).update(`${out.timestamp}.${purpose}.${body}`).digest("hex"));
+
+  it("signs the overdue list request, the write-back and the failure report", async () => {
+    const [list] = await runNode("02-overdue-reminders.json", "Sign request", [{ json: {} }]);
+    signedFor("overdue-list", list.json, "");
+    const [back] = await runNode("02-overdue-reminders.json", "Send reminder and sign write-back", [{ json: { loanId: "a", idempotencyKey: "a:d" } }]);
+    signedFor("reminder-status", back.json, back.json.body as string);
+    const [failure] = await runNode("00-error-handler.json", "Sign failure report", [{ json: {} }]);
+    signedFor("workflow-failure", failure.json, failure.json.body as string);
   });
 });
 

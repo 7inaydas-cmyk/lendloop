@@ -2,16 +2,17 @@ import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { SIGNATURE_TOLERANCE_SECONDS } from "./lib/constants";
-import { verifySignature } from "./lib/hmac";
+import { verifySignature, type Purpose } from "./lib/hmac";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 
-/** Reads the body once and checks signature, timestamp window and secret. */
-async function authenticate(request: Request): Promise<{ body: string } | Response> {
+/** Reads the body once and checks signature, destination, timestamp window and secret. */
+async function authenticate(request: Request, purpose: Purpose): Promise<{ body: string } | Response> {
   const body = await request.text();
   const result = await verifySignature({
     secret: process.env.LENDLOOP_SHARED_SECRET,
+    purpose,
     timestamp: request.headers.get("x-lendloop-timestamp"),
     signature: request.headers.get("x-lendloop-signature"),
     body,
@@ -41,7 +42,7 @@ http.route({
   path: "/n8n/overdue",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const auth = await authenticate(request);
+    const auth = await authenticate(request, "overdue-list");
     if (auth instanceof Response) return auth;
     const loans = await ctx.runQuery(internal.automation.overdueLoans, {});
     return json({ loans });
@@ -52,7 +53,7 @@ http.route({
   path: "/n8n/reminder-status",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const auth = await authenticate(request);
+    const auth = await authenticate(request, "reminder-status");
     if (auth instanceof Response) return auth;
     const data = parseObject(auth.body);
     const idempotencyKey = key(data?.idempotencyKey);
@@ -75,7 +76,7 @@ http.route({
   path: "/n8n/workflow-failure",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const auth = await authenticate(request);
+    const auth = await authenticate(request, "workflow-failure");
     if (auth instanceof Response) return auth;
     const data = parseObject(auth.body);
     const idempotencyKey = key(data?.idempotencyKey);

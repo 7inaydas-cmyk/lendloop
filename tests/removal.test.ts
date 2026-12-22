@@ -49,7 +49,7 @@ describe("removing a listing", () => {
       ["loan_cancelled", "cancelled", "carol@example.test"],
     ]);
     const [{ headers, raw }] = sent;
-    expect(headers["x-lendloop-signature"]).toBe(await signPayload("removal-secret", headers["x-lendloop-timestamp"], raw));
+    expect(headers["x-lendloop-signature"]).toBe(await signPayload("removal-secret", "request-event", headers["x-lendloop-timestamp"], raw));
   });
 
   it("keeps the loan open when the tool is out, so it can still be chased and returned", async () => {

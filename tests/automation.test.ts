@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../convex/_generated/api";
-import { signPayload } from "../convex/lib/hmac";
+import { api } from "../convex/_generated/api";
+import { signPayload, type Purpose } from "../convex/lib/hmac";
 import { day, people, setup, toolInput } from "./helpers";
 
 const SECRET = "http-test-secret";
@@ -15,11 +15,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function signed(body: string, offsetSeconds = 0, secret = SECRET) {
+async function signed(purpose: Purpose, body: string, offsetSeconds = 0, secret = SECRET) {
   const timestamp = String(Math.floor(Date.now() / 1000) + offsetSeconds);
   return {
     "x-lendloop-timestamp": timestamp,
-    "x-lendloop-signature": await signPayload(secret, timestamp, body),
+    "x-lendloop-signature": await signPayload(secret, purpose, timestamp, body),
   };
 }
 
@@ -37,7 +37,7 @@ async function overdueScene() {
 describe("overdue endpoint", () => {
   it("returns overdue loans with only the fields a reminder needs", async () => {
     const { t, loanId } = await overdueScene();
-    const res = await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("") });
+    const res = await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("overdue-list", "") });
     expect(res.status).toBe(200);
     const { loans } = await res.json();
     expect(loans).toEqual([
@@ -51,26 +51,26 @@ describe("overdue endpoint", () => {
       const loan = await ctx.db.get(loanId);
       await ctx.db.patch(loan!.borrowerId, { email: undefined });
     });
-    const res = await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("") });
+    const res = await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("overdue-list", "") });
     const { loans } = await res.json();
     expect(loans).toMatchObject([{ loanId, borrowerEmail: null }]);
 
     const body = JSON.stringify({ idempotencyKey: loans[0].idempotencyKey, loanId, status: "failed", detail: "Borrower has no email address" });
-    await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+    await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed("reminder-status", body) });
     expect((await bob.query(api.loans.listMine, {}))[0]).toMatchObject({ reminderFailed: true, lastReminderAt: null });
   });
 
   it("rejects missing, wrong and expired signatures", async () => {
     const { t } = await overdueScene();
     expect((await t.fetch("/n8n/overdue", { method: "GET" })).status).toBe(401);
-    expect((await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("", 0, "wrong") })).status).toBe(401);
-    expect((await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("", -3600) })).status).toBe(401);
+    expect((await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("overdue-list", "", 0, "wrong") })).status).toBe(401);
+    expect((await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("overdue-list", "", -3600) })).status).toBe(401);
   });
 
   it("rejects everything when no secret is configured", async () => {
     vi.stubEnv("LENDLOOP_SHARED_SECRET", "");
     const { t } = await overdueScene();
-    expect((await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("", 0, "anything") })).status).toBe(401);
+    expect((await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("overdue-list", "", 0, "anything") })).status).toBe(401);
   });
 });
 
@@ -78,7 +78,7 @@ describe("reminder write-back", () => {
   it("is idempotent: a retried key creates no second record", async () => {
     const { t, bob, loanId } = await overdueScene();
     const body = JSON.stringify({ idempotencyKey: `${loanId}:${day(0)}`, loanId, status: "sent" });
-    const post = async () => t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+    const post = async () => t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed("reminder-status", body) });
 
     const first = await post();
     expect(await first.json()).toEqual({ duplicate: false });
@@ -99,7 +99,7 @@ describe("reminder write-back", () => {
     const { t, loanId } = await overdueScene();
     const post = async (status: string) => {
       const body = JSON.stringify({ idempotencyKey: `${loanId}:${day(0)}`, loanId, status });
-      const res = await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+      const res = await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed("reminder-status", body) });
       return res.json();
     };
     expect(await post("failed")).toEqual({ duplicate: false });
@@ -113,7 +113,7 @@ describe("reminder write-back", () => {
     const { t, loanId } = await overdueScene();
     for (const date of [day(0), day(1)]) {
       const body = JSON.stringify({ idempotencyKey: `${loanId}:${date}`, loanId, status: "sent" });
-      await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+      await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed("reminder-status", body) });
     }
     expect(await t.run((ctx) => ctx.db.query("automationEvents").collect())).toHaveLength(2);
   });
@@ -123,11 +123,11 @@ describe("reminder write-back", () => {
     const body = JSON.stringify({ idempotencyKey: "k1", loanId, status: "sent" });
     expect((await t.fetch("/n8n/reminder-status", { method: "POST", body })).status).toBe(401);
     const tampered = body.replace("sent", "failed");
-    expect((await t.fetch("/n8n/reminder-status", { method: "POST", body: tampered, headers: await signed(body) })).status).toBe(401);
+    expect((await t.fetch("/n8n/reminder-status", { method: "POST", body: tampered, headers: await signed("reminder-status", body) })).status).toBe(401);
     const bad = JSON.stringify({ idempotencyKey: "k2", loanId, status: "weird" });
-    expect((await t.fetch("/n8n/reminder-status", { method: "POST", body: bad, headers: await signed(bad) })).status).toBe(400);
+    expect((await t.fetch("/n8n/reminder-status", { method: "POST", body: bad, headers: await signed("reminder-status", bad) })).status).toBe(400);
     const unknown = JSON.stringify({ idempotencyKey: "k3", loanId: "nope", status: "sent" });
-    expect((await t.fetch("/n8n/reminder-status", { method: "POST", body: unknown, headers: await signed(unknown) })).status).toBe(404);
+    expect((await t.fetch("/n8n/reminder-status", { method: "POST", body: unknown, headers: await signed("reminder-status", unknown) })).status).toBe(404);
     expect(await t.run((ctx) => ctx.db.query("automationEvents").collect())).toHaveLength(0);
   });
 
@@ -135,23 +135,43 @@ describe("reminder write-back", () => {
     const { t } = await overdueScene();
     const body = JSON.stringify({ idempotencyKey: "exec-42", detail: "HTTP node failed" });
     for (let i = 0; i < 2; i++) {
-      await t.fetch("/n8n/workflow-failure", { method: "POST", body, headers: await signed(body) });
+      await t.fetch("/n8n/workflow-failure", { method: "POST", body, headers: await signed("workflow-failure", body) });
     }
     const events = await t.run((ctx) => ctx.db.query("automationEvents").collect());
     expect(events).toMatchObject([{ kind: "workflow_failure", status: "failed" }]);
   });
 });
 
+describe("a signature is bound to its destination", () => {
+  const routes = [
+    { purpose: "overdue-list", path: "/n8n/overdue", method: "GET" },
+    { purpose: "reminder-status", path: "/n8n/reminder-status", method: "POST" },
+    { purpose: "workflow-failure", path: "/n8n/workflow-failure", method: "POST" },
+  ] as const;
+  const purposes = ["request-event", ...routes.map((r) => r.purpose)] as const;
+
+  it("is rejected at every other route", async () => {
+    const { t, loanId } = await overdueScene();
+    for (const route of routes) {
+      const body = route.method === "GET" ? "" : JSON.stringify({ idempotencyKey: "x", loanId, status: "sent", detail: "x" });
+      for (const purpose of purposes) {
+        const res = await t.fetch(route.path, { method: route.method, body: body || undefined, headers: await signed(purpose, body) });
+        expect([route.path, purpose, res.status === 401]).toEqual([route.path, purpose, purpose !== route.purpose]);
+      }
+    }
+  });
+});
+
 describe("running the overdue workflow twice", () => {
   const overdue = async (t: Awaited<ReturnType<typeof overdueScene>>["t"]) =>
-    (await (await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("") })).json()).loans;
+    (await (await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("overdue-list", "") })).json()).loans;
 
   it("does not offer a loan again on the day it was reminded, but does the next day", async () => {
     vi.setSystemTime(new Date("2026-12-22T23:00:00Z"));
     const { t, loanId } = await overdueScene();
     const [{ idempotencyKey }] = await overdue(t);
     const body = JSON.stringify({ idempotencyKey, loanId, status: "sent" });
-    await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+    await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed("reminder-status", body) });
     expect(await overdue(t)).toEqual([]);
 
     vi.setSystemTime(new Date("2026-12-23T00:01:00Z"));
@@ -173,7 +193,7 @@ describe("outbound notification webhook", () => {
       ["endDate", "event", "eventId", "loanId", "recipientEmail", "recipientId", "startDate", "status", "toolName"],
     );
     expect(init.headers["x-lendloop-signature"]).toBe(
-      await signPayload(SECRET, init.headers["x-lendloop-timestamp"], init.body),
+      await signPayload(SECRET, "request-event", init.headers["x-lendloop-timestamp"], init.body),
     );
     expect(sent.loanId).toBe(loanId);
   });
@@ -191,6 +211,5 @@ describe("outbound notification webhook", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     const events = await s.t.run((ctx) => ctx.db.query("automationEvents").collect());
     expect(events.map((e) => e.status)).toEqual(["retrying", "retrying", "retrying", "failed"]);
-    void internal;
   });
 });

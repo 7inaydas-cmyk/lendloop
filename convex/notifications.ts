@@ -81,7 +81,7 @@ export const send = internalAction({
         headers: {
           "content-type": "application/json",
           "x-lendloop-timestamp": timestamp,
-          "x-lendloop-signature": await signPayload(secret, timestamp, body),
+          "x-lendloop-signature": await signPayload(secret, "request-event", timestamp, body),
         },
         body,
         signal: AbortSignal.timeout(10_000),
