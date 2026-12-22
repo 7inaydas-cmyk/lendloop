@@ -144,10 +144,12 @@ Import the error handler first, because the other two point to it by id:
 docker compose exec n8n n8n import:workflow --input=/workflows/00-error-handler.json
 docker compose exec n8n n8n import:workflow --input=/workflows/01-request-notification.json
 docker compose exec n8n n8n import:workflow --input=/workflows/02-overdue-reminders.json
+docker compose exec n8n n8n update:workflow --id=lendloop-request-notification --active=true
+docker compose exec n8n n8n update:workflow --id=lendloop-overdue-reminders --active=true
 docker compose restart n8n
 ```
 
-Open each workflow in the n8n UI and switch it to **Active**. The notification webhook then listens at the production URL in `N8N_WEBHOOK_URL`.
+The two `update:workflow` commands switch the workflows on, which you can also do with the **Active** toggle in the n8n UI. Leave the error handler off: n8n runs it by itself when one of the others fails. The notification webhook then listens at the production URL in `N8N_WEBHOOK_URL`.
 
 The workflows hold no secrets. They read `$env.LENDLOOP_SHARED_SECRET` and `$env.CONVEX_SITE_URL`, which `docker-compose.yml` passes in. Three flags make that work: `NODE_FUNCTION_ALLOW_BUILTIN=crypto` (the Code nodes use Node's `crypto`), `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (lets nodes read `$env`) and `CODE_ENABLE_STDOUT=true` (prints the mock notification lines to the container log).
 

@@ -81,3 +81,26 @@ describe("overdue reminder workflow", () => {
     ]);
   });
 });
+
+describe("error workflow", () => {
+  const report = async (json: unknown) => {
+    const [out] = await runNode("00-error-handler.json", "Sign failure report", [{ json }]);
+    return JSON.parse(out.json.body as string) as { idempotencyKey: string; detail: string };
+  };
+  const workflow = { id: "lendloop-overdue-reminders", name: "LendLoop - Overdue reminders" };
+
+  it("reports the failed node and its message", async () => {
+    const failure = { workflow, execution: { id: "7", lastNodeExecuted: "Fetch overdue loans", error: { message: "HTTP 500" } } };
+    expect(await report(failure)).toEqual({ idempotencyKey: "execution-7", detail: 'LendLoop - Overdue reminders failed at node "Fetch overdue loans": HTTP 500' });
+  });
+
+  it("explains a workflow that could not start, once a day however often n8n retries", async () => {
+    // n8n sends `trigger` instead of `execution` when there was no execution to fail.
+    const failure = { workflow, trigger: { mode: "trigger", error: { message: "Invalid cron expression" } } };
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await report(failure)).toEqual({
+      idempotencyKey: `start-${workflow.id}-${today}`,
+      detail: "LendLoop - Overdue reminders could not start: Invalid cron expression",
+    });
+  });
+});
