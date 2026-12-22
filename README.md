@@ -44,6 +44,7 @@ convex/lib/                 auth helpers, date checks, HMAC, constants
 n8n/workflows/              exported workflow JSON (no secrets)
 tests/                      Vitest + convex-test
 docker-compose.yml          self-hosted n8n
+scripts/check-n8n.mjs       end-to-end check of the Docker setup, run by .github/workflows/docker.yml
 ```
 
 ## Local setup, step by step
@@ -176,6 +177,8 @@ npm run typecheck    # tsc --noEmit, for the app and for convex/
 npm run lint
 npm run build        # needs a Clerk publishable key; any well-formed test key is enough to build
 ```
+
+On every push, GitHub Actions follows steps 2, 6 and 7 on a clean Linux machine (`.github/workflows/docker.yml`). It starts Convex and the n8n container, then runs `scripts/check-n8n.mjs`: an unsigned message is refused, a request and its approval reach n8n, and an overdue loan gets one reminder that is written back. The check runs the reminder workflow every five seconds instead of daily and uses made-up people, so it does not cover the Clerk sign-in.
 
 ## Environment variables
 
