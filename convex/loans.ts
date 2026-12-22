@@ -8,17 +8,9 @@ import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 
 type NotifyEvent = "request_created" | "request_approved" | "request_declined" | "loan_returned";
 
-async function approvedOverlap(
-  ctx: QueryCtx,
-  toolId: Id<"tools">,
-  start: string,
-  end: string,
-  ignore?: Id<"loans">,
-) {
+async function approvedLoans(ctx: QueryCtx, toolId: Id<"tools">) {
   const loans = await ctx.db.query("loans").withIndex("by_tool", (q) => q.eq("toolId", toolId)).collect();
-  return loans.some(
-    (l) => l._id !== ignore && l.status === "approved" && rangesOverlap(l.startDate, l.endDate, start, end),
-  );
+  return loans.filter((l) => l.status === "approved");
 }
 
 async function notify(ctx: MutationCtx, loanId: Id<"loans">, event: NotifyEvent) {
@@ -33,7 +25,12 @@ export const request = mutation({
     if (!tool) throw new ConvexError("Listing not found.");
     if (tool.ownerId === me._id) throw new ConvexError("You cannot borrow your own tool.");
     validateRange(startDate, endDate, todayIso());
-    if (await approvedOverlap(ctx, toolId, startDate, endDate)) {
+    const booked = await approvedLoans(ctx, toolId);
+    // An overdue tool could come back any day, but it is certainly not back today.
+    if (startDate <= todayIso() && booked.some((l) => l.endDate < todayIso())) {
+      throw new ConvexError("That tool is overdue and has not been returned yet. Choose a later start date.");
+    }
+    if (booked.some((l) => rangesOverlap(l.startDate, l.endDate, startDate, endDate))) {
       throw new ConvexError("That tool is already booked for some of those dates.");
     }
     const mine = await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).collect();
@@ -69,7 +66,11 @@ export const respond = mutation({
     if (loan.status !== "pending") throw new ConvexError("Only pending requests can be answered.");
     if (decision === "approve") {
       if (loan.startDate < todayIso()) throw new ConvexError("The requested start date has already passed. Decline it instead.");
-      if (await approvedOverlap(ctx, loan.toolId, loan.startDate, loan.endDate, loan._id)) {
+      const booked = await approvedLoans(ctx, loan.toolId);
+      if (booked.some((l) => l.endDate < todayIso())) {
+        throw new ConvexError("This tool is overdue. Mark that loan returned before approving another request.");
+      }
+      if (booked.some((l) => rangesOverlap(l.startDate, l.endDate, loan.startDate, loan.endDate))) {
         throw new ConvexError("Another approved loan already covers some of these dates.");
       }
       await ctx.db.patch(loanId, { status: "approved" });

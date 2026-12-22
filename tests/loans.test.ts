@@ -75,3 +75,30 @@ describe("requesting a loan", () => {
     expect(events).toMatchObject([{ kind: "notification", status: "skipped" }]);
   });
 });
+
+describe("an unreturned overdue loan", () => {
+  /** Bob's loan ended two days ago and the drill is still not back. */
+  async function scene() {
+    const s = setup();
+    const [alice, bob, carol] = await people(s, "alice", "bob", "carol");
+    const toolId = await alice.mutation(api.tools.create, toolInput);
+    const pending = await carol.mutation(api.loans.request, { toolId, startDate: day(4), endDate: day(5) });
+    const loanId = await bob.mutation(api.loans.request, { toolId, startDate: day(0), endDate: day(1) });
+    await alice.mutation(api.loans.respond, { loanId, decision: "approve" });
+    await s.t.run((ctx) => ctx.db.patch(loanId, { startDate: day(-6), endDate: day(-2) }));
+    return { alice, carol, toolId, loanId, pending };
+  }
+
+  it("blocks requests that start before it is back, but not later ones", async () => {
+    const { carol, toolId } = await scene();
+    await expect(carol.mutation(api.loans.request, { toolId, startDate: day(0), endDate: day(1) })).rejects.toThrow(/overdue/);
+    await expect(carol.mutation(api.loans.request, { toolId, startDate: day(10), endDate: day(11) })).resolves.toBeDefined();
+  });
+
+  it("blocks every approval until it is marked returned", async () => {
+    const { alice, loanId, pending } = await scene();
+    await expect(alice.mutation(api.loans.respond, { loanId: pending, decision: "approve" })).rejects.toThrow(/overdue/);
+    await alice.mutation(api.loans.markReturned, { loanId });
+    await alice.mutation(api.loans.respond, { loanId: pending, decision: "approve" });
+  });
+});
