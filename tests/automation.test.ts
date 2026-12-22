@@ -80,6 +80,20 @@ describe("reminder write-back", () => {
     expect(loan.overdue).toBe(true);
   });
 
+  it("lets a later success replace a failure, and ignores a repeated success", async () => {
+    const { t, loanId } = await overdueScene();
+    const post = async (status: string) => {
+      const body = JSON.stringify({ idempotencyKey: `${loanId}:${day(0)}`, loanId, status });
+      const res = await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+      return res.json();
+    };
+    expect(await post("failed")).toEqual({ duplicate: false });
+    expect(await post("sent")).toEqual({ duplicate: false });
+    expect(await post("sent")).toEqual({ duplicate: true });
+    expect(await post("failed")).toEqual({ duplicate: true });
+    expect(await t.run((ctx) => ctx.db.query("automationEvents").collect())).toMatchObject([{ status: "sent" }]);
+  });
+
   it("records the same loan again on a different day", async () => {
     const { t, loanId } = await overdueScene();
     for (const date of [day(0), day(1)]) {

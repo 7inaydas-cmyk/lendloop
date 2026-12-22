@@ -36,7 +36,8 @@ export const overdueLoans = internalQuery({
 
 /**
  * Write-back for reminders. Idempotent: the key is looked up on an index and a
- * repeat is acknowledged but changes nothing, so n8n retries are harmless.
+ * repeat is acknowledged but changes nothing, so n8n retries are harmless. The
+ * one exception: a success replaces an earlier failure.
  */
 export const recordReminder = internalMutation({
   args: {
@@ -47,7 +48,11 @@ export const recordReminder = internalMutation({
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.query("automationEvents").withIndex("by_key", (q) => q.eq("idempotencyKey", args.idempotencyKey)).first();
-    if (existing) return { duplicate: true as const };
+    if (existing) {
+      if (existing.status !== "failed" || args.status !== "sent") return { duplicate: true as const };
+      await ctx.db.patch(existing._id, { status: "sent", detail: args.detail?.slice(0, 300) });
+      return { duplicate: false as const };
+    }
     const loanId = ctx.db.normalizeId("loans", args.loanId);
     if (!loanId || !(await ctx.db.get(loanId))) throw new ConvexError("Unknown loan.");
     await ctx.db.insert("automationEvents", {
