@@ -76,6 +76,8 @@ npx convex env set N8N_WEBHOOK_URL http://localhost:5678/webhook/lendloop-reques
 npx convex env get LENDLOOP_SHARED_SECRET   # copy this into .env for n8n
 ```
 
+With a Convex cloud deployment, the URLs change: Convex cannot reach `localhost` on your machine, so `N8N_WEBHOOK_URL` must be a public n8n URL (a hosted n8n, n8n Cloud or a tunnel), and `CONVEX_SITE_URL` (in n8n's environment) must be the deployment's `.convex.site` URL, not `.convex.cloud`.
+
 `convex dev` will refuse to push until `CLERK_JWT_ISSUER_DOMAIN` is set, because `convex/auth.config.ts` reads it.
 
 ### 3. Clerk
@@ -171,8 +173,8 @@ npm run build        # needs a Clerk publishable key; any well-formed test key i
 | `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | Written by `convex dev`. The Convex client URL. |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex env | Clerk Frontend API URL. Read by `convex/auth.config.ts`. |
 | `LENDLOOP_SHARED_SECRET` | Convex env and n8n env | Shared HMAC secret. Same value on both sides. |
-| `N8N_WEBHOOK_URL` | Convex env | Production URL of the notification webhook. If unset, notifications are skipped and logged as such. |
-| `CONVEX_SITE_URL` | n8n env | Base URL of Convex HTTP actions, as seen from the n8n container. |
+| `N8N_WEBHOOK_URL` | Convex env | Production URL of the notification webhook. Must be public for a Convex cloud deployment. If unset, notifications are skipped and logged as such. |
+| `CONVEX_SITE_URL` | n8n env | Base URL of Convex HTTP actions, as seen from the n8n container. On Convex cloud, the `.convex.site` URL. |
 | `N8N_ENCRYPTION_KEY` | n8n env | Encrypts credentials stored in n8n. |
 | `NODE_FUNCTION_ALLOW_BUILTIN`, `N8N_BLOCK_ENV_ACCESS_IN_NODE`, `CODE_ENABLE_STDOUT` | n8n env | Let Code nodes use `crypto`, read `$env` and log to stdout (already set in `docker-compose.yml`). |
 
