@@ -7,6 +7,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORIES, CONDITIONS } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
 import { useToday } from "@/lib/useToday";
+import { ConfirmButton } from "./ConfirmButton";
 import { Badge, Button, Empty, ErrorNote, inputClass } from "./ui";
 
 type Draft = { name: string; category: string; condition: string; description: string };
@@ -54,7 +55,7 @@ function DeleteButton({ toolId }: { toolId: Id<"tools"> }) {
   const { run, error, busy } = useAction();
   return (
     <div>
-      <Button tone="danger" disabled={busy} onClick={() => confirm("Delete this listing?") && run(() => remove({ toolId }))}>Delete</Button>
+      <ConfirmButton label="Delete" question="Delete this listing?" confirmLabel="Yes, delete" disabled={busy} onConfirm={() => run(() => remove({ toolId }))} />
       <ErrorNote message={error} />
     </div>
   );

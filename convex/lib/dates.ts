@@ -39,3 +39,7 @@ export function rangesOverlap(
 export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 86_400_000);
 }
+
+export function addDays(iso: string, days: number): string {
+  return todayIso(Date.parse(iso) + days * 86_400_000);
+}

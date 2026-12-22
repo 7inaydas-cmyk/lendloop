@@ -7,7 +7,9 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORIES } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
 import { useToday } from "@/lib/useToday";
+import { addDays } from "@/convex/lib/dates";
 import { formatDay } from "@/lib/format";
+import { ConfirmButton } from "./ConfirmButton";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge, inputClass } from "./ui";
 
 export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
@@ -15,6 +17,7 @@ export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
   const day = useToday();
   const tools = useQuery(api.tools.listAll, { day, category: category || undefined });
   const [requesting, setRequesting] = useState<string | null>(null);
+  const [requested, setRequested] = useState<string | null>(null);
 
   return (
     <section>
@@ -42,13 +45,20 @@ export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
                 </div>
                 <div className="flex items-center gap-2">
                   {tool.available ? <Badge tone="green">Available</Badge> : (
-                    <Badge tone={tool.overdue ? "red" : "amber"}>{tool.overdue ? "Overdue" : `On loan until ${formatDay(tool.availableFrom!)}`}</Badge>
+                    <Badge tone={tool.overdue ? "red" : "amber"}>{tool.overdue ? "Overdue" : `On loan until ${formatDay(tool.onLoanUntil!)}`}</Badge>
                   )}
-                  {!tool.isMine && <Button tone="light" onClick={() => setRequesting(requesting === tool.id ? null : tool.id)}>Request</Button>}
+                  {!tool.isMine && <Button tone="light" onClick={() => { setRequesting(requesting === tool.id ? null : tool.id); setRequested(null); }}>Request</Button>}
                   {isAdmin && <AdminRemove toolId={tool.id} />}
                 </div>
               </div>
-              {requesting === tool.id && <RequestForm toolId={tool.id} onDone={() => setRequesting(null)} />}
+              {requesting === tool.id && (
+                <RequestForm
+                  toolId={tool.id}
+                  firstDay={tool.available || tool.overdue ? day : addDays(tool.onLoanUntil!, 1)}
+                  onDone={() => { setRequesting(null); setRequested(tool.id); }}
+                />
+              )}
+              {requested === tool.id && <p role="status" className="mt-2 text-sm text-emerald-800">Request sent. Follow it under My requests.</p>}
             </li>
           ))}
         </ul>
@@ -62,17 +72,17 @@ function AdminRemove({ toolId }: { toolId: Id<"tools"> }) {
   const { run, error, busy } = useAction();
   return (
     <>
-      <Button tone="danger" disabled={busy} onClick={() => confirm("Remove this listing for everyone?") && run(() => remove({ toolId }))}>Remove</Button>
+      <ConfirmButton label="Remove" question="Remove this listing for everyone?" confirmLabel="Yes, remove" disabled={busy} onConfirm={() => run(() => remove({ toolId }))} />
       <ErrorNote message={error} />
     </>
   );
 }
 
-function RequestForm({ toolId, onDone }: { toolId: Id<"tools">; onDone: () => void }) {
+function RequestForm({ toolId, firstDay, onDone }: { toolId: Id<"tools">; firstDay: string; onDone: () => void }) {
   const request = useMutation(api.loans.request);
   const today = useToday();
-  const [start, setStart] = useState(today);
-  const [end, setEnd] = useState(today);
+  const [start, setStart] = useState(firstDay);
+  const [end, setEnd] = useState(firstDay);
   const { run, error, busy } = useAction();
 
   return (

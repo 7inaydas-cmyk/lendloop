@@ -28,7 +28,7 @@ describe("availability with queued bookings", () => {
   it("reports the loan that started first, not the one created first", async () => {
     const { carol } = await queue();
     const [tool] = await carol.query(api.tools.listAll, {});
-    expect(tool).toMatchObject({ available: false, overdue: true, availableFrom: day(-5) });
+    expect(tool).toMatchObject({ available: false, overdue: true, onLoanUntil: day(-5) });
   });
 });
 

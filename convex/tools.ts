@@ -65,7 +65,7 @@ async function present(ctx: Parameters<typeof currentLoan>[0], tool: Doc<"tools"
     ownerTrusted: owner?.trustedLender ?? false,
     isMine: tool.ownerId === me._id,
     available: loan === null,
-    availableFrom: loan ? loan.endDate : null,
+    onLoanUntil: loan ? loan.endDate : null,
     overdue: loan ? loan.endDate < today : false,
   };
 }

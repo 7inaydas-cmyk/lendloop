@@ -62,7 +62,7 @@ describe("requesting a loan", () => {
     const loanId = await bob.mutation(api.loans.request, { toolId, startDate: day(0), endDate: day(3) });
     await alice.mutation(api.loans.respond, { loanId, decision: "approve" });
     const [tool] = await bob.query(api.tools.listAll, {});
-    expect(tool).toMatchObject({ available: false, availableFrom: day(3) });
+    expect(tool).toMatchObject({ available: false, onLoanUntil: day(3) });
     expect(await bob.query(api.tools.listAll, { category: "garden" })).toHaveLength(0);
   });
 

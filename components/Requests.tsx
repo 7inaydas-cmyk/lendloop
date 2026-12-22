@@ -6,6 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useAction } from "@/lib/useAction";
 import { useToday } from "@/lib/useToday";
 import { formatDay, timeAgo } from "@/lib/format";
+import { ConfirmButton } from "./ConfirmButton";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge } from "./ui";
 
 export type LoanView = FunctionReturnType<typeof api.loans.listMine>[number];
@@ -64,7 +65,7 @@ function OwnRow({ loan }: { loan: LoanView }) {
             <Button tone="light" disabled={busy} onClick={() => run(() => cancel({ loanId: loan.id }))}>Cancel request</Button>
           )}
           {loan.status === "approved" && !loan.started && (
-            <Button tone="light" disabled={busy} onClick={() => confirm("Cancel this booking?") && run(() => cancel({ loanId: loan.id }))}>Cancel booking</Button>
+            <ConfirmButton tone="light" label="Cancel booking" question="Cancel this booking?" confirmLabel="Yes, cancel" disabled={busy} onConfirm={() => run(() => cancel({ loanId: loan.id }))} />
           )}
         </div>
       </div>
@@ -111,13 +112,13 @@ function IncomingRow({ loan }: { loan: LoanView }) {
               {loan.started && !loan.waiting && (
                 <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
               )}
-              <Button
-                tone="danger"
+              <ConfirmButton
+                label="Cancel booking"
+                question="Cancel it? Only if you have not handed the tool over."
+                confirmLabel="Yes, cancel"
                 disabled={busy}
-                onClick={() => confirm("Cancel this booking? Only do this if you have not handed the tool over.") && run(() => cancel({ loanId: loan.id }))}
-              >
-                Cancel booking
-              </Button>
+                onConfirm={() => run(() => cancel({ loanId: loan.id }))}
+              />
             </>
           )}
         </div>
