@@ -41,7 +41,7 @@ describe("overdue endpoint", () => {
     expect(res.status).toBe(200);
     const { loans } = await res.json();
     expect(loans).toEqual([
-      { loanId, toolName: "Cordless drill", borrowerEmail: "bob@example.test", endDate: day(-2), daysOverdue: 2 },
+      { loanId, toolName: "Cordless drill", borrowerEmail: "bob@example.test", endDate: day(-2), daysOverdue: 2, idempotencyKey: `${loanId}:${day(0)}` },
     ]);
   });
 
@@ -110,6 +110,23 @@ describe("reminder write-back", () => {
     }
     const events = await t.run((ctx) => ctx.db.query("automationEvents").collect());
     expect(events).toMatchObject([{ kind: "workflow_failure", status: "failed" }]);
+  });
+});
+
+describe("running the overdue workflow twice", () => {
+  const overdue = async (t: Awaited<ReturnType<typeof overdueScene>>["t"]) =>
+    (await (await t.fetch("/n8n/overdue", { method: "GET", headers: await signed("") })).json()).loans;
+
+  it("does not offer a loan again on the day it was reminded, but does the next day", async () => {
+    vi.setSystemTime(new Date("2026-12-22T23:00:00Z"));
+    const { t, loanId } = await overdueScene();
+    const [{ idempotencyKey }] = await overdue(t);
+    const body = JSON.stringify({ idempotencyKey, loanId, status: "sent" });
+    await t.fetch("/n8n/reminder-status", { method: "POST", body, headers: await signed(body) });
+    expect(await overdue(t)).toEqual([]);
+
+    vi.setSystemTime(new Date("2026-12-23T00:01:00Z"));
+    expect(await overdue(t)).toMatchObject([{ loanId, idempotencyKey: `${loanId}:2026-12-23` }]);
   });
 });
 

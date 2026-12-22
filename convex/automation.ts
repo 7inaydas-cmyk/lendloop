@@ -3,7 +3,11 @@ import { internalMutation, internalQuery, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { daysBetween, todayIso } from "./lib/dates";
 
-/** Approved loans whose end date has passed. Only what the reminder needs. */
+/**
+ * Approved loans whose end date has passed and that have not been reminded today
+ * (UTC). Only what the reminder needs. Convex issues the idempotency key, so
+ * both sides always agree on which day a reminder belongs to.
+ */
 export const overdueLoans = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -12,6 +16,9 @@ export const overdueLoans = internalQuery({
     const result = [];
     for (const loan of approved) {
       if (loan.endDate >= today) continue;
+      const idempotencyKey = `${loan._id}:${today}`;
+      const earlier = await ctx.db.query("automationEvents").withIndex("by_key", (q) => q.eq("idempotencyKey", idempotencyKey)).first();
+      if (earlier?.status === "sent") continue;
       const borrower = await ctx.db.get(loan.borrowerId);
       if (!borrower?.email) continue; // nobody to remind
       result.push({
@@ -20,6 +27,7 @@ export const overdueLoans = internalQuery({
         borrowerEmail: borrower.email,
         endDate: loan.endDate,
         daysOverdue: daysBetween(loan.endDate, today),
+        idempotencyKey,
       });
     }
     return result;
