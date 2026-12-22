@@ -1,11 +1,11 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
-import { approvedLoans, isOverdue } from "./lib/availability";
 import { daysBetween, todayIso } from "./lib/dates";
+import { bookingsOf, loanState } from "./lib/loanRules";
 
 /**
- * Overdue loans (see isOverdue) that have not been reminded today
+ * Overdue loans (see loanState) that have not been reminded today
  * (UTC). Only what the reminder needs. Convex issues the idempotency key, so
  * both sides always agree on which day a reminder belongs to.
  */
@@ -16,7 +16,7 @@ export const overdueLoans = internalQuery({
     const approved = await ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", "approved")).collect();
     const result = [];
     for (const loan of approved) {
-      if (loan.endDate >= today || !isOverdue(loan, await approvedLoans(ctx, loan.toolId), today)) continue;
+      if (loan.endDate >= today || loanState(loan, await bookingsOf(ctx, loan.toolId)) !== "overdue") continue;
       const idempotencyKey = `${loan._id}:${today}`;
       const earlier = await ctx.db.query("automationEvents").withIndex("by_key", (q) => q.eq("idempotencyKey", idempotencyKey)).first();
       if (earlier?.status === "sent") continue;

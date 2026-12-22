@@ -92,7 +92,7 @@ describe("reminder write-back", () => {
     // The bonus line: the borrower sees when the last reminder went out.
     const [loan] = await bob.query(api.loans.listMine, {});
     expect(loan.lastReminderAt).not.toBeNull();
-    expect(loan.overdue).toBe(true);
+    expect(loan.state).toBe("overdue");
   });
 
   it("lets a later success replace a failure, and ignores a repeated success", async () => {

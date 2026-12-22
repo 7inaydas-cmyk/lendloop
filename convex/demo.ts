@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { approvedLoans } from "./lib/availability";
 import { addDays, todayIso } from "./lib/dates";
+import { bookingsOf } from "./lib/loanRules";
 
 /**
  * For trying the overdue reminder without waiting for a day to pass. Internal,
@@ -13,7 +13,7 @@ export const makeNewestLoanOverdue = internalMutation({
     const today = todayIso();
     for await (const loan of ctx.db.query("loans").withIndex("by_status", (q) => q.eq("status", "approved")).order("desc")) {
       // Moving one of several bookings would change what the others mean.
-      if (loan.awaitingHandover || (await approvedLoans(ctx, loan.toolId)).length > 1) continue;
+      if (loan.awaitingHandover || (await bookingsOf(ctx, loan.toolId)).approved.length > 1) continue;
       await ctx.db.patch(loan._id, { startDate: addDays(today, -4), endDate: addDays(today, -2) });
       return `"${loan.toolName}" is now two days overdue.`;
     }

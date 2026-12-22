@@ -81,6 +81,6 @@ describe("marking returned", () => {
 
   it("tells the client whether a booking has started", async () => {
     const { bob } = await booking();
-    expect((await bob.query(api.loans.listMine, {}))[0].started).toBe(false);
+    expect((await bob.query(api.loans.listMine, {}))[0].state).toBe("booked");
   });
 });

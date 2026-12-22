@@ -14,8 +14,8 @@ export type LoanView = FunctionReturnType<typeof api.loans.listMine>[number];
 const statusTone = { pending: "amber", approved: "green", declined: "red", returned: "stone", cancelled: "stone" } as const;
 
 export function LoanStatus({ loan }: { loan: LoanView }) {
-  if (loan.overdue) return <Badge tone="red">Overdue</Badge>;
-  if (loan.waiting || loan.awaitingHandover) return <Badge tone="amber">Waiting</Badge>;
+  if (loan.state === "overdue") return <Badge tone="red">Overdue</Badge>;
+  if (loan.state === "waiting" || loan.state === "handover") return <Badge tone="amber">Waiting</Badge>;
   return <Badge tone={statusTone[loan.status]}>{loan.status}</Badge>;
 }
 
@@ -31,11 +31,11 @@ export function AutomationLine({ loan }: { loan: LoanView }) {
 
 /** Why a booking is held up. Lenders are asked to settle it; others are told. */
 export function WaitingNote({ loan, forLender = false }: { loan: LoanView; forLender?: boolean }) {
-  if (!loan.waiting && !loan.awaitingHandover) return null;
-  const text = loan.waiting
+  if (loan.state !== "waiting" && loan.state !== "handover") return null;
+  const text = loan.state === "waiting"
     ? "The tool has not come back from an earlier loan yet."
     : forLender
-      ? loan.canConfirmHandover
+      ? loan.can.confirmHandover
         ? `The tool came back late. Did ${loan.borrowerName} get it after that?`
         : `The tool came back late, and a later booking has started. Mark this one returned if ${loan.borrowerName} had the tool, or cancel it if not.`
       : "The tool came back late. The lender has not said it was handed over.";
@@ -69,10 +69,10 @@ function OwnRow({ loan }: { loan: LoanView }) {
         </div>
         <div className="flex items-center gap-2">
           <LoanStatus loan={loan} />
-          {loan.status === "pending" && (
+          {loan.can.cancel && loan.state === "pending" && (
             <Button tone="light" disabled={busy} onClick={() => run(() => cancel({ loanId: loan.id }))}>Cancel request</Button>
           )}
-          {loan.status === "approved" && loan.borrowerCanCancel && (
+          {loan.can.cancel && loan.state !== "pending" && (
             <ConfirmButton tone="light" label="Cancel booking" question="Cancel this booking?" confirmLabel="Yes, cancel" disabled={busy} onConfirm={() => run(() => cancel({ loanId: loan.id }))} />
           )}
         </div>
@@ -110,28 +110,26 @@ function IncomingRow({ loan }: { loan: LoanView }) {
         </div>
         <div className="flex items-center gap-2">
           <LoanStatus loan={loan} />
-          {loan.status === "pending" && (
+          {loan.can.answer && (
             <>
               <Button disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "approve" }))}>Approve</Button>
               <Button tone="light" disabled={busy} onClick={() => run(() => respond({ loanId: loan.id, decision: "decline" }))}>Decline</Button>
             </>
           )}
-          {loan.status === "approved" && (
-            <>
-              {loan.canConfirmHandover && (
-                <Button tone="light" disabled={busy} onClick={() => run(() => confirmHandover({ loanId: loan.id }))}>Handed over</Button>
-              )}
-              {loan.started && !loan.waiting && (
-                <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
-              )}
-              <ConfirmButton
-                label="Cancel booking"
-                question="Cancel it? Only if you have not handed the tool over."
-                confirmLabel="Yes, cancel"
-                disabled={busy}
-                onConfirm={() => run(() => cancel({ loanId: loan.id }))}
-              />
-            </>
+          {loan.can.confirmHandover && (
+            <Button tone="light" disabled={busy} onClick={() => run(() => confirmHandover({ loanId: loan.id }))}>Handed over</Button>
+          )}
+          {loan.can.markReturned && (
+            <Button tone="light" disabled={busy} onClick={() => run(() => markReturned({ loanId: loan.id }))}>Mark returned</Button>
+          )}
+          {loan.can.cancel && (
+            <ConfirmButton
+              label="Cancel booking"
+              question="Cancel it? Only if you have not handed the tool over."
+              confirmLabel="Yes, cancel"
+              disabled={busy}
+              onConfirm={() => run(() => cancel({ loanId: loan.id }))}
+            />
           )}
         </div>
       </div>

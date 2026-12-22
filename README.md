@@ -39,7 +39,8 @@ Folder layout:
 ```
 app/, components/, lib/     Next.js UI (client components talk to Convex directly)
 convex/                     schema, functions, HTTP routes, auth.config.ts
-convex/lib/                 auth helpers, date rules, HMAC, constants
+convex/lib/loanRules.ts     the lending rules: loan states, who can do what, bookable dates
+convex/lib/                 auth helpers, date checks, HMAC, constants
 n8n/workflows/              exported workflow JSON (no secrets)
 tests/                      Vitest + convex-test
 docker-compose.yml          self-hosted n8n
@@ -210,7 +211,7 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 | All loans, people list, automation log, Trusted Lender | Admin only. |
 | Set a role | Internal mutation, run from the command line only. |
 
-**Queued bookings.** While a tool has not come back from a loan that is past its end date, later approved loans on it are *waiting*: they are never overdue, get no reminders, and both sides are told the tool has not come back yet. When the earlier loan is closed, a booking that had already begun is not assumed to have gone ahead: only the lender knows. It stays open, with no reminders, until the lender presses **Handed over** (it is then an ordinary loan) or cancels it. A booking that had not begun simply goes ahead. The rules live in `convex/lib/availability.ts`, which the reminder query, the loan view and availability all use.
+**Queued bookings.** While a tool has not come back from a loan that is past its end date, later approved loans on it are *waiting*: they are never overdue, get no reminders, and both sides are told the tool has not come back yet. When the earlier loan is closed, a booking that had already begun is not assumed to have gone ahead: only the lender knows. It stays open, with no reminders, until the lender presses **Handed over** (it is then an ordinary loan) or cancels it. A booking that had not begun simply goes ahead. The rules live in `convex/lib/loanRules.ts`. The mutations refuse from it and the screens show their buttons from it, so the two cannot disagree.
 
 Loan lists always show every pending and approved loan; closed ones are limited to the latest 100.
 

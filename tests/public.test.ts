@@ -45,7 +45,7 @@ describe("day argument", () => {
     expect(await s.t.query(api.tools.listPublic, args)).toHaveLength(0);
     expect((await bob.query(api.tools.listAll, args))[0].available).toBe(false);
     expect((await alice.query(api.tools.listMine, args))[0].available).toBe(false);
-    expect((await bob.query(api.loans.listMine, args))[0].overdue).toBe(false);
-    expect((await alice.query(api.loans.listIncoming, args))[0].overdue).toBe(false);
+    expect((await bob.query(api.loans.listMine, args))[0].state).not.toBe("overdue");
+    expect((await alice.query(api.loans.listIncoming, args))[0].state).not.toBe("overdue");
   });
 });

@@ -36,9 +36,9 @@ describe("a booking queued behind a tool that has not come back", () => {
   it("is waiting, never overdue", async () => {
     const { alice, carol, first, later } = await queue();
     const [mine] = await carol.query(api.loans.listMine, {});
-    expect(mine).toMatchObject({ id: later, status: "approved", waiting: true, overdue: false });
+    expect(mine).toMatchObject({ id: later, status: "approved", state: "waiting" });
     const incoming = await alice.query(api.loans.listIncoming, {});
-    expect(incoming.find((l) => l.id === first)).toMatchObject({ waiting: false, overdue: true });
+    expect(incoming.find((l) => l.id === first)).toMatchObject({ state: "overdue" });
   });
 
   it("is not reminded", async () => {
@@ -50,12 +50,12 @@ describe("a booking queued behind a tool that has not come back", () => {
   it("is not waiting while the earlier loan is still within its dates", async () => {
     const { t, carol, first } = await queue();
     await t.run((ctx) => ctx.db.patch(first, { endDate: day(1) }));
-    expect((await carol.query(api.loans.listMine, {}))[0].waiting).toBe(false);
+    expect((await carol.query(api.loans.listMine, {}))[0].state).not.toBe("waiting");
   });
 
   it("can be cancelled by its borrower, who never had the tool", async () => {
     const { carol, later } = await queue();
-    expect((await carol.query(api.loans.listMine, {}))[0].borrowerCanCancel).toBe(true);
+    expect((await carol.query(api.loans.listMine, {}))[0].can.cancel).toBe(true);
     await carol.mutation(api.loans.cancel, { loanId: later });
     expect((await carol.query(api.loans.listMine, {}))[0].status).toBe("cancelled");
   });
@@ -81,7 +81,7 @@ describe("a booking that had begun before the tool came back", () => {
       const q = await queue();
       await release(q);
       expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({
-        status: "approved", awaitingHandover: true, waiting: false, overdue: false, borrowerCanCancel: true,
+        status: "approved", state: "handover", can: { cancel: true },
       });
       expect(await q.t.query(internal.automation.overdueLoans, {})).toEqual([]);
       expect((await q.carol.query(api.tools.listAll, {}))[0]).toMatchObject({ available: true, overdue: false });
@@ -94,7 +94,7 @@ describe("a booking that had begun before the tool came back", () => {
     await releases.returned(q);
     await expect(q.carol.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/not found/);
     await q.alice.mutation(api.loans.confirmHandover, { loanId: q.later });
-    expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({ awaitingHandover: false, overdue: true, borrowerCanCancel: false });
+    expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({ state: "overdue", can: { cancel: false } });
     expect((await q.t.query(internal.automation.overdueLoans, {})).map((l) => l.loanId)).toEqual([q.later]);
     await q.alice.mutation(api.loans.markReturned, { loanId: q.later });
     expect((await q.carol.query(api.loans.listMine, {}))[0].status).toBe("returned");
@@ -112,7 +112,7 @@ describe("a booking that had begun before the tool came back", () => {
     await releases.returned(q);
     const loanId = await q.bob.mutation(api.loans.request, { toolId: q.toolId, startDate: day(0), endDate: day(1) });
     await q.alice.mutation(api.loans.respond, { loanId, decision: "approve" });
-    expect((await q.bob.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", waiting: false });
+    expect((await q.bob.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", state: "out" });
   });
 
   it("applies to every booking in the queue, and each waits for the one before it", async () => {
@@ -126,9 +126,9 @@ describe("a booking that had begun before the tool came back", () => {
       return await ctx.db.insert("loans", { toolId, toolName, ownerId, status, borrowerId: daveUser._id, startDate: day(-2), endDate: day(-1) });
     });
     await releases.returned(q);
-    expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ awaitingHandover: true, overdue: false });
+    expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ state: "handover" });
     await q.alice.mutation(api.loans.confirmHandover, { loanId: q.later });
-    expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ waiting: true, overdue: false });
+    expect((await dave.query(api.loans.listMine, {}))[0]).toMatchObject({ state: "waiting" });
     await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: last })).rejects.toThrow(/has not come back/);
   });
 
@@ -140,7 +140,7 @@ describe("a booking that had begun before the tool came back", () => {
     await q.t.run((ctx) => ctx.db.patch(loanId, { startDate: day(-1), endDate: day(-1) }));
     await q.t.run((ctx) => ctx.db.patch(q.later, { startDate: day(-3), endDate: day(-2) }));
     const held = (await q.alice.query(api.loans.listIncoming, {})).find((l) => l.id === q.later)!;
-    expect(held).toMatchObject({ awaitingHandover: true, canConfirmHandover: false });
+    expect(held).toMatchObject({ state: "handover", can: { confirmHandover: false, markReturned: true } });
     await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/later booking has started/);
     await q.alice.mutation(api.loans.markReturned, { loanId: q.later });
     // Bob, who has it now, is still chased.
@@ -161,7 +161,7 @@ describe("a booking that had begun before the tool came back", () => {
     await q.alice.mutation(api.loans.respond, { loanId, decision: "approve" });
     await q.alice.mutation(api.loans.markReturned, { loanId });
     const held = (await q.alice.query(api.loans.listIncoming, {})).find((l) => l.id === q.later)!;
-    expect(held).toMatchObject({ awaitingHandover: true, canConfirmHandover: false });
+    expect(held).toMatchObject({ state: "handover", can: { confirmHandover: false, markReturned: true } });
     await expect(q.alice.mutation(api.loans.confirmHandover, { loanId: q.later })).rejects.toThrow(/later booking has started/);
   });
 
@@ -169,7 +169,7 @@ describe("a booking that had begun before the tool came back", () => {
     const q = await queue();
     await releases.returned(q);
     await q.alice.mutation(api.tools.remove, { toolId: q.toolId });
-    expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", awaitingHandover: true });
+    expect((await q.carol.query(api.loans.listMine, {}))[0]).toMatchObject({ status: "approved", state: "handover" });
     await q.alice.mutation(api.loans.confirmHandover, { loanId: q.later });
     expect((await q.t.query(internal.automation.overdueLoans, {})).map((l) => l.loanId)).toEqual([q.later]);
   });
