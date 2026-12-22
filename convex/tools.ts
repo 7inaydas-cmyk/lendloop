@@ -118,7 +118,7 @@ export const update = mutation({
  */
 async function cancelUnstartedLoans(ctx: MutationCtx, toolId: Doc<"tools">["_id"]) {
   const today = todayIso();
-  const loans = await ctx.db.query("loans").withIndex("by_tool", (q) => q.eq("toolId", toolId)).collect();
+  const loans = await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", toolId)).collect();
   for (const loan of loans) {
     if (loan.status === "pending" || (loan.status === "approved" && loan.startDate > today)) {
       await ctx.db.patch(loan._id, { status: "cancelled" });

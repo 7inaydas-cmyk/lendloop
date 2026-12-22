@@ -3,14 +3,10 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
+import { approvedLoans } from "./lib/availability";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
 import { dayArg } from "./lib/dayArg";
 import { notify } from "./lib/notify";
-
-async function approvedLoans(ctx: QueryCtx, toolId: Id<"tools">) {
-  const loans = await ctx.db.query("loans").withIndex("by_tool", (q) => q.eq("toolId", toolId)).collect();
-  return loans.filter((l) => l.status === "approved");
-}
 
 export const request = mutation({
   args: { toolId: v.id("tools"), startDate: v.string(), endDate: v.string() },

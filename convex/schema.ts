@@ -41,7 +41,7 @@ export default defineSchema({
     endDate: v.string(),
     status: loanStatusValidator,
   })
-    .index("by_tool", ["toolId"])
+    .index("by_tool_status", ["toolId", "status"])
     .index("by_owner", ["ownerId"])
     .index("by_borrower", ["borrowerId"])
     .index("by_status", ["status"]),
