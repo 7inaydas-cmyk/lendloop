@@ -213,7 +213,7 @@ Every rule is enforced in Convex functions. They read the caller from `ctx.auth.
 
 **Queued bookings.** While a tool has not come back from a loan that is past its end date, later approved loans on it are *waiting*: they are never overdue, get no reminders, and both sides are told the tool has not come back yet. When the earlier loan is closed, a booking that had already begun is not assumed to have gone ahead: only the lender knows. It stays open, with no reminders, until the lender presses **Handed over** (it is then an ordinary loan) or cancels it. A booking that had not begun simply goes ahead. The rules live in `convex/lib/loanRules.ts`. The mutations refuse from it and the screens show their buttons from it, so the two cannot disagree.
 
-Loan lists always show every pending and approved loan; closed ones are limited to the latest 100.
+Loan lists always show every pending and approved loan; closed ones are limited to the latest 100. The signed-in tool list shows the newest 200 tools, or the newest 200 in the chosen category, and the public page shows the newest 100 that are available.
 
 Removing a listing whose tool is out keeps that loan open, so reminders continue and the lender can still mark it returned. A booking waiting for a handover answer stays open too.
 
@@ -258,7 +258,7 @@ A missing request and one that belongs to someone else give the same "not found"
 - Send real notifications (email or chat) with consent and unsubscribe handling, and send fewer personal details, for example a Convex-hosted link instead of an email address in the payload.
 - Use Clerk webhooks to create and delete user records, rather than creating them on first visit, and keep admin assignment audited.
 - Replace the self-scheduled retries with a durable workflow or work-pool component, add a dead-letter view with a manual "retry" action, and alert on repeated failures.
-- Handle time zones per neighbourhood (dates are UTC days now), add pagination to the lists (open loans and public tools are read in full), rate limiting on requests, and a cleanup job for old events.
+- Handle time zones per neighbourhood (dates are UTC days now), add pagination to the lists (open loans are read in full, and tool lists stop at a fixed number), rate limiting on requests, and a cleanup job for old events.
 - Add end-to-end browser tests with a Clerk test instance, CI that runs the checks above, and monitoring and log shipping for Convex and n8n.
 
 ## Notes on n8n versions
