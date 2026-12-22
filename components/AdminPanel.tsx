@@ -4,12 +4,13 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAction } from "@/lib/useAction";
+import { useToday } from "@/lib/useToday";
 import { timeAgo } from "@/lib/format";
 import { Badge, Button, ErrorNote, TrustedBadge } from "./ui";
 import { AutomationLine, LoanDates, LoanStatus } from "./Requests";
 
 export function AdminPanel() {
-  const loans = useQuery(api.loans.listAll);
+  const loans = useQuery(api.loans.listAll, { day: useToday() });
   const users = useQuery(api.users.listForAdmin);
   const events = useQuery(api.automation.recentEvents);
 

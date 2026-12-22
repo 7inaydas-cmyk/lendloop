@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { useAction } from "@/lib/useAction";
+import { useToday } from "@/lib/useToday";
 import { formatDay, timeAgo } from "@/lib/format";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge } from "./ui";
 
@@ -30,7 +31,7 @@ export function LoanDates({ loan }: { loan: LoanView }) {
 }
 
 export function MyRequests() {
-  const loans = useQuery(api.loans.listMine);
+  const loans = useQuery(api.loans.listMine, { day: useToday() });
   if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
   if (loans.length === 0) return <Empty>You have not asked to borrow anything yet.</Empty>;
   return (
@@ -64,7 +65,7 @@ function OwnRow({ loan }: { loan: LoanView }) {
 }
 
 export function IncomingRequests() {
-  const loans = useQuery(api.loans.listIncoming);
+  const loans = useQuery(api.loans.listIncoming, { day: useToday() });
   if (loans === undefined) return <p className="text-sm text-stone-500">Loading...</p>;
   if (loans.length === 0) return <Empty>No one has asked to borrow your tools yet.</Empty>;
   return (

@@ -6,13 +6,14 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORIES, CONDITIONS } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
+import { useToday } from "@/lib/useToday";
 import { Badge, Button, Empty, ErrorNote, inputClass } from "./ui";
 
 type Draft = { name: string; category: string; condition: string; description: string };
 const blank: Draft = { name: "", category: CATEGORIES[0], condition: "good", description: "" };
 
 export function MyListings() {
-  const tools = useQuery(api.tools.listMine);
+  const tools = useQuery(api.tools.listMine, { day: useToday() });
   const [editing, setEditing] = useState<Id<"tools"> | "new" | null>(null);
 
   return (

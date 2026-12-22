@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { SignInButton, UserButton } from "@clerk/nextjs";
 import { Authenticated, AuthLoading, Unauthenticated, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useToday } from "@/lib/useToday";
 import { AppShell } from "./AppShell";
 import { Button } from "./ui";
 
@@ -30,7 +31,7 @@ export function Home() {
 }
 
 function PublicPage() {
-  const tools = useQuery(api.tools.listPublic);
+  const tools = useQuery(api.tools.listPublic, { day: useToday() });
   return (
     <main>
       <section className="mb-10">

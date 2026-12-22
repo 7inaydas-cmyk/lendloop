@@ -6,6 +6,7 @@ import { getCurrentUser, requireUser } from "./lib/auth";
 import { currentLoan } from "./lib/availability";
 import { CATEGORIES, CONDITIONS } from "./lib/constants";
 import { todayIso } from "./lib/dates";
+import { dayArg } from "./lib/dayArg";
 import { notify } from "./lib/notify";
 
 const toolFields = {
@@ -35,7 +36,7 @@ function cleanFields(input: {
  * Tools that are out on loan right now are left out.
  */
 export const listPublic = query({
-  args: {},
+  args: dayArg,
   handler: async (ctx) => {
     const today = todayIso();
     const tools = await ctx.db.query("tools").order("desc").take(100);
@@ -69,7 +70,7 @@ async function present(ctx: Parameters<typeof currentLoan>[0], tool: Doc<"tools"
 }
 
 export const listAll = query({
-  args: { category: v.optional(v.string()) },
+  args: { ...dayArg, category: v.optional(v.string()) },
   handler: async (ctx, { category }) => {
     const me = await getCurrentUser(ctx);
     if (!me) return [];
@@ -81,7 +82,7 @@ export const listAll = query({
 });
 
 export const listMine = query({
-  args: {},
+  args: dayArg,
   handler: async (ctx) => {
     const me = await getCurrentUser(ctx);
     if (!me) return [];

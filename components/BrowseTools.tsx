@@ -6,12 +6,14 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORIES } from "@/convex/lib/constants";
 import { useAction } from "@/lib/useAction";
+import { useToday } from "@/lib/useToday";
 import { formatDay } from "@/lib/format";
 import { Badge, Button, Empty, ErrorNote, TrustedBadge, inputClass } from "./ui";
 
 export function BrowseTools({ isAdmin }: { isAdmin: boolean }) {
   const [category, setCategory] = useState("");
-  const tools = useQuery(api.tools.listAll, { category: category || undefined });
+  const day = useToday();
+  const tools = useQuery(api.tools.listAll, { day, category: category || undefined });
   const [requesting, setRequesting] = useState<string | null>(null);
 
   return (
@@ -68,7 +70,7 @@ function AdminRemove({ toolId }: { toolId: Id<"tools"> }) {
 
 function RequestForm({ toolId, onDone }: { toolId: Id<"tools">; onDone: () => void }) {
   const request = useMutation(api.loans.request);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = useToday();
   const [start, setStart] = useState(today);
   const [end, setEnd] = useState(today);
   const { run, error, busy } = useAction();

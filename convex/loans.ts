@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireUser } from "./lib/auth";
 import { rangesOverlap, todayIso, validateRange } from "./lib/dates";
+import { dayArg } from "./lib/dayArg";
 import { notify } from "./lib/notify";
 
 async function approvedLoans(ctx: QueryCtx, toolId: Id<"tools">) {
@@ -125,7 +126,7 @@ async function view(ctx: QueryCtx, loan: Doc<"loans">, now: number) {
 }
 
 export const listMine = query({
-  args: {},
+  args: dayArg,
   handler: async (ctx) => {
     const me = await getCurrentUser(ctx);
     if (!me) return [];
@@ -135,7 +136,7 @@ export const listMine = query({
 });
 
 export const listIncoming = query({
-  args: {},
+  args: dayArg,
   handler: async (ctx) => {
     const me = await getCurrentUser(ctx);
     if (!me) return [];
@@ -145,7 +146,7 @@ export const listIncoming = query({
 });
 
 export const listAll = query({
-  args: {},
+  args: dayArg,
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const loans = await ctx.db.query("loans").order("desc").take(200);
